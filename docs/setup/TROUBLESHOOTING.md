@@ -30,6 +30,43 @@ sudo lsof -i :5432
 
 **Решение:** Игнорировать для dev. Для production настройте SSL.
 
+### Диск заполнен: Postgres в цикле recovery
+
+**Симптом:** API отвечает 5xx, `docker compose ps` показывает `db (unhealthy)`, в `docker logs mcp_is_db`
+повторяется:
+
+```
+PANIC:  could not write to file "pg_logical/replorigin_checkpoint.tmp": No space left on device
+LOG:    all server processes terminated; reinitializing
+```
+
+Сайт при этом может отдавать 200 — статику раздаёт nginx, он не зависит от БД.
+
+**Причина:** файловая система на 100% (`df -h /`). Postgres не может писать WAL и не выходит из recovery.
+Типовая причина на 12-гиговом VDS — накопленные образы Docker: каждый `docker load`/`compose up --build`
+перевешивает `:latest`, а предыдущий образ остаётся без тега (~150 МБ за деплой, ~6 ГБ за месяцы).
+
+**Решение:**
+```bash
+df -h /                      # сколько свободно
+docker system df             # кто занял: образы/кэш/тома
+docker image prune -f        # удалить образы без тегов (используемые не трогает)
+docker builder prune -f --filter until=168h
+journalctl --vacuum-size=200M
+apt-get clean
+: > /var/log/apport.log; : > /var/log/btmp
+docker compose restart db    # после освобождения места — выйти из recovery
+docker compose logs --tail=20 db   # ждём "database system is ready to accept connections"
+curl -s https://<домен>/health
+```
+Проверить, что БД вышла из recovery и таблицы читаются:
+`docker exec mcp_is_db psql -U admin -d mcp_is -c '\dt'`.
+
+**Профилактика:** `/opt/mcp-is/scripts/disk-guard.sh` (cron в `/etc/cron.d/mcp-is-guard`, раз в час) —
+при занятости выше 85% сам выполняет перечисленную очистку и, если не помогло, пишет на `ALERT_EMAIL`
+из `/etc/mcp-is-alert.env` (mode 600). Он же сообщает, если `mcp_is_db` не `healthy`. Ставится
+автоматически из `scripts/deploy.sh` (`install_disk_guard`). Лог: `/var/log/mcp-is-guard.log`.
+
 ## Авторизация
 
 ### Ошибка "invalid API key"
