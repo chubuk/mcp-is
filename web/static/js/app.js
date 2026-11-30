@@ -228,7 +228,9 @@ const App = {
         API.clearSession();
         sessionStorage.removeItem('return_to');
         sessionStorage.removeItem('autologin_retry');
-        this.navigate('/login');
+        // Explicit logout lands on the public home (login lives there now);
+        // an expired session still goes to /login, where the message is shown.
+        window.location.assign('/');
     },
 
     // Протухание JWT (а не «никогда не логинился»): авто-восстановление через
