@@ -212,7 +212,7 @@ func RegisterDiscoveryTools(s *server.MCPServer, _ *service.Service, auditRepo *
 		mcp.WithToolTitle("Поиск инструментов InSales"),
 		mcp.WithString("query", mcp.Required(), mcp.Description("Keyword or tool name fragment, e.g. 'discount' or 'menu'")),
 		mcp.WithString("resource", mcp.Description("Optional resource filter: product, order, client, collection, category, menu, delivery, payment, field")),
-		mcp.WithNumber("limit", mcp.Description("Максимум совпадений в ответе (1–100, по умолчанию 20); total — число совпадений до обрезки"), mcp.DefaultNumber(20)),
+		mcp.WithNumber("limit", mcp.Description("Максимум совпадений (1–100, по умолчанию 20); total — до обрезки"), mcp.DefaultNumber(20)),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
@@ -229,9 +229,9 @@ func RegisterDiscoveryTools(s *server.MCPServer, _ *service.Service, auditRepo *
 	), callInSalesToolHandler(s, auditRepo))
 
 	addTool(s, mcp.NewTool("store_info",
-		mcp.WithDescription("Identify the store this connection is bound to. Returns connection alias, store name, domain and binding state — the ground truth before any write. All other tools operate on this store only. Catalog version/date are always included; pass include_details=true for capability probes, domain index and catalog changes."),
+		mcp.WithDescription("Identify the store this connection is bound to (alias, store, binding, read_only, catalog version). The ground truth before any write; all tools operate on this store only. include_details=true adds capability probes, domain index and catalog changes."),
 		mcp.WithToolTitle("Магазин этого соединения"),
-		mcp.WithBoolean("include_details", mcp.Description("Включить capabilities, domain_index, catalog_changes и direct_rest (по умолчанию — только идентификация и версия каталога)")),
+		mcp.WithBoolean("include_details", mcp.Description("Добавить capabilities/domain_index/catalog_changes")),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),

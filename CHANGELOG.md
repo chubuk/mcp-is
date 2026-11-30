@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.16.2] — 2026-11-30 (добиваем токены: превью вместо дубля, пагинация блога, сжатие схем)
+
+### Исправлено
+- **F2 — payload больше не дублируется в text**: крупные list-ответы (>1500 B с массивом `items`) отдают в `content[0].text` короткое превью `N items (total=…): первые id/title`, полный JSON — в `structuredContent`. Мелкие ответы, мутации и `get_*` остаются полным JSON. Скриптам нужно парсить `structuredContent`.
+- **F1 — пагинация `list_blog_posts`**: `page`/`per_page` (по умолчанию 1/25), нарезка серверная, `total` — все записи блога, а не размер страницы.
+- **F4 — `list_products` default `per_page` 25 → 10** (схема и серверная нормализация); массовые выгрузки — `export_products`.
+- **F5 — core-контекст снова дешевле, чем в 0.15.2**: сжаты общие outputSchema (`MutationResult`, created-object) и `CollectionProductsOut`, укорочены описания изменённых инструментов. `tools/list` core: 69 691 B → **61 089 B** (0.15.2 — 68 187 B). Добавлен тест-бюджет `TestCoreSurfaceTokenBudget`.
+
+### Добавлено
+- **F8 — outputSchema для `list_blog_posts` и `list_pages`** (типизированные `BlogPostsPage`/`PagesPage`); покрытие core 25/49 → 26/49.
+- Тесты: `TestToolResult_LargeListPreview`, `TestToolResultTextNotDuplicated`, `TestListBlogPosts_Pagination`, `TestListProducts_DefaultPerPage`, `TestCoreSurfaceTokenBudget`.
+
 ## [0.16.1] — 2026-11-30 (доки под 0.16.0, точность инструкций сервера)
 
 ### Исправлено

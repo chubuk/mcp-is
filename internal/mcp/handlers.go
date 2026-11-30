@@ -51,11 +51,60 @@ func wrapEnvelope(v any) any {
 	return v
 }
 
-// toolResult returns the same payload as pretty JSON text and as structuredContent
-// (MCP dual form; clients may use either).
+// textFallbackThreshold — выше этого размера list-ответа text-часть не дублирует
+// payload целиком: данные живут в structuredContent, а в text уходит короткое
+// превью (N элементов + первые id/title). Объекты без items (мутации, get_*)
+// всегда отдаются полностью — их разбирают и люди, и тесты.
+const textFallbackThreshold = 1500
+
+// listPreview отдаёт короткое превью для конверта {items:[...]}, если payload
+// большой; ok=false — payload не список или маленький.
+func listPreview(payload any, fullLen int) (string, bool) {
+	if fullLen <= textFallbackThreshold {
+		return "", false
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return "", false
+	}
+	var obj struct {
+		Items []map[string]any `json:"items"`
+		Total *int             `json:"total"`
+	}
+	if json.Unmarshal(b, &obj) != nil || len(obj.Items) == 0 {
+		return "", false
+	}
+	total := len(obj.Items)
+	if obj.Total != nil {
+		total = *obj.Total
+	}
+	const shown = 5
+	head := make([]string, 0, shown)
+	for i, it := range obj.Items {
+		if i == shown {
+			break
+		}
+		label := fmt.Sprint(it["id"])
+		if title, _ := it["title"].(string); title != "" {
+			label += " " + title
+		}
+		head = append(head, label)
+	}
+	return fmt.Sprintf("%d items (total=%d): %s. Full JSON in structuredContent — narrow with page/per_page/include_*, or fetch one item via get_*.",
+		len(obj.Items), total, strings.Join(head, "; ")), true
+}
+
+// toolResult returns the same payload as compact JSON text and as structuredContent
+// (MCP dual form; clients may use either). Крупные списки в text идут превью,
+// чтобы не платить дважды за один payload.
 func toolResult(v any) *mcp.CallToolResult {
 	v = wrapEnvelope(v)
-	return mcp.NewToolResultStructured(v, formatResult(v))
+	full := formatResult(v)
+	text := full
+	if preview, ok := listPreview(v, len(full)); ok {
+		text = preview
+	}
+	return mcp.NewToolResultStructured(v, text)
 }
 
 func isHTMLResponse(s string) bool {
@@ -354,11 +403,17 @@ func getFloat(args map[string]any, key string, def float64) float64 {
 // 1 ≤ per_page ≤ 250; per_page < 1 means "unset" → default 25. Garbage values
 // are a tool error, not a silent default.
 func pageArgs(args map[string]any) (page, perPage int, err error) {
+	return pageArgsDefault(args, 25)
+}
+
+// pageArgsDefault — как pageArgs, но с настраиваемым дефолтом per_page
+// (для тяжёлых list-* вроде товаров дефолт ниже).
+func pageArgsDefault(args map[string]any, defPerPage int) (page, perPage int, err error) {
 	pf, err := getFloatArg(args, "page", 1)
 	if err != nil {
 		return 0, 0, err
 	}
-	ppf, err := getFloatArg(args, "per_page", 25)
+	ppf, err := getFloatArg(args, "per_page", float64(defPerPage))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -368,7 +423,7 @@ func pageArgs(args map[string]any) (page, perPage int, err error) {
 	}
 	perPage = int(ppf)
 	if perPage < 1 {
-		perPage = 25
+		perPage = defPerPage
 	}
 	if perPage > 250 {
 		perPage = 250
@@ -554,7 +609,7 @@ func updateSeoHandler(svc *service.Service) func(ctx context.Context, req mcp.Ca
 func listProductsHandler(svc *service.Service) func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args := req.GetArguments()
-		page, perPage, err := pageArgs(args)
+		page, perPage, err := pageArgsDefault(args, 10)
 		if err != nil {
 			return toolError(err), nil
 		}
@@ -702,7 +757,11 @@ func wrapArgsAudit(handler server.ToolHandlerFunc) server.ToolHandlerFunc {
 		out.StructuredContent = updated
 		if len(out.Content) > 0 {
 			if tc, ok := out.Content[0].(mcp.TextContent); ok {
-				tc.Text = formatResult(updated)
+				full := formatResult(updated)
+				tc.Text = full
+				if preview, ok := listPreview(updated, len(full)); ok {
+					tc.Text = preview
+				}
 				// Предупреждение «схема устарела» (W7): старый скрипт шлёт поля,
 				// которых нет в схеме — не молчим, как было с датой блога.
 				tc.Text = fmt.Sprintf("⚠ Проигнорированы аргументы %v — возможно, ваша интеграция настроена под старую схему; сверьте tools/list и store_info(include_details=true).catalog_changes.\n%s", ignored, tc.Text)
@@ -1728,16 +1787,31 @@ func listBlogPostsHandler(svc *service.Service) func(ctx context.Context, req mc
 			return toolError(err), nil
 		}
 		full := req.GetBool("include_body", false)
+		page, perPage, err := pageArgs(argsWithout(req, "blog_id", "include_body"))
+		if err != nil {
+			return toolError(err), nil
+		}
 		result, err := svc.ListBlogPosts(ctx, blogID)
 		if err != nil {
 			return toolError(err), nil
 		}
+		total := len(result)
+		// InSales не документирует пагинацию articles.json — режем локально.
+		start := (page - 1) * perPage
+		if start > total {
+			start = total
+		}
+		end := start + perPage
+		if end > total {
+			end = total
+		}
+		result = result[start:end]
 		if !full {
 			for i := range result {
 				result[i].BodyHTML = ""
 			}
 		}
-		return toolResult(BlogPostsPage{Items: result, Total: len(result), Summary: !full}), nil
+		return toolResult(BlogPostsPage{Items: result, Total: total, Page: page, PerPage: perPage, Summary: !full}), nil
 	}
 }
 

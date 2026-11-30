@@ -57,6 +57,20 @@ Measured on the live shop: `list_blog_posts` 116 744 → 5 025 B, `list_pages` 7
 
 Still open (separate roadmap): protocol 2026-07-28, OAuth 2.1, `list_blog_posts` pagination (needs confirmation that `articles.json` honours `page`/`per_page`).
 
+## 2b. 0.16.2 — recheck follow-up (F2/F1/F4/F5/F8)
+
+Applied from the DSH recheck (`09-recheck-0.16.1.md`):
+
+| Area | Change | Evidence |
+|---|---|---|
+| F2 duplication | `toolResult` no longer copies large list payloads into `TextContent`: payloads > 1500 B with an `items` array get a short preview (`N items (total=M): first ids/titles`); objects/mutations/`get_*` stay full JSON. `wrapArgsAudit` uses the same helper. | internal/mcp/handlers.go (`textFallbackThreshold`, `listPreview`) |
+| F1 pagination | `list_blog_posts` gains `page`/`per_page`, sliced server-side (InSales does not document pagination on `articles.json`); `total` = posts in the blog; envelope `{items,total,page,per_page,summary}` | internal/mcp/handlers.go, tools.go, output_schemas.go |
+| F4 per_page | `list_products` default `per_page` 25 → 10 (schema + `pageArgsDefault`); bulk exports go through `export_products` | internal/mcp/tools.go, handlers.go |
+| F5 core cost | Shared `MutationResult`/created-object output schemas stripped of redundant descriptions and `CollectionProductsOut` lost its unused `items/total/page/per_page`; descriptions of the changed tools trimmed. Core `tools/list` 69 691 B (0.16.1) → **61 089 B**; 0.15.2 baseline was 68 187 B. Guarded by `TestCoreSurfaceTokenBudget` (64 000 B / instructions 1 600 B). | internal/mcp/output_schemas.go, tools.go, budget_test.go |
+| F8 outputSchema | `list_blog_posts` and `list_pages` now declare output schemas (typed `BlogPostsPage` / `PagesPage`): core coverage 25/49 → **26/49**. Not extended further on purpose: every added schema costs tokens in every prompt (see F5) | internal/mcp/tools.go |
+
+Still open by design: F10 (protocol 2026-07-28 / OAuth), F13 (cursor pagination — irrelevant at 49 tools), F14 (admin SmartCaptcha, outside the MCP server).
+
 ## 3. DEFER
 
 - **`hiddenToolError` "not_core" counts use `context.Background()`** (discovery.go:164-166) — «показано X из N» ignores session RO/caps, so numbers can overstate what tools/list shows; thread `ctx` through when convenient. Error stays actionable either way.

@@ -863,7 +863,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "0.16.1"
+      "version": "0.16.2"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }
@@ -874,7 +874,7 @@ Authorization: Bearer <AI_KEY>
 
 Получить список доступных инструментов.
 
-По умолчанию возвращается **core surface** (49 tools: products/orders/clients/categories/collections/product fields/pipelines/export + полный цикл блога (`list/get/create/update/delete_blog_posts`, `list/get/create/update_blog`) + `create/update/delete_product`, `add_image`, `update_variant`, `create/update_order`, `add_order_line` + `search_insales_tools`/`call_insales_tool`/`store_info`). Полный каталог (282) — через catalog meta-tools или env `MCP_TOOLS_MODE=all`; в инструкциях подключения видно «показано X из N», а прямой вызов скрытого тула отвечает подсказкой вызвать его через `call_insales_tool`. Инструменты denied-доменов (по capabilities-снимку) и запрещённые политикой ИИ-ключа в список не попадают. Результат каждого tool: **компактный** JSON text + `structuredContent` (одна и та же полезная нагрузка, без pretty-отступов); `structuredContent` всегда JSON-**объект** (MCP-спека), списки — конверт `{items, total[, page, per_page]}`; у мутационных инструментов (`update_*`/`delete_*`/`add_*`/`decline_*`) объявлен `outputSchema` (runtime-валидация включена). Для экономии токенов `list_products`/`list_pages`/`list_blog_posts` по умолчанию возвращают summary (`summary: true`) без тяжёлых полей — полный объект по `include_full`/`include_content`/`include_body` или через `get_*`.
+По умолчанию возвращается **core surface** (49 tools: products/orders/clients/categories/collections/product fields/pipelines/export + полный цикл блога (`list/get/create/update/delete_blog_posts`, `list/get/create/update_blog`) + `create/update/delete_product`, `add_image`, `update_variant`, `create/update_order`, `add_order_line` + `search_insales_tools`/`call_insales_tool`/`store_info`). Полный каталог (282) — через catalog meta-tools или env `MCP_TOOLS_MODE=all`; в инструкциях подключения видно «показано X из N», а прямой вызов скрытого тула отвечает подсказкой вызвать его через `call_insales_tool`. Инструменты denied-доменов (по capabilities-снимку) и запрещённые политикой ИИ-ключа в список не попадают. Результат каждого tool: **компактный** JSON text + `structuredContent`. Мелкие ответы (объекты, мутации, `get_*`) в text идут полным JSON; крупные списки — коротким превью (`N items (total=…): первые id/title`), полные данные всегда в `structuredContent` — **программно парсить нужно `structuredContent`**, а не text; `structuredContent` всегда JSON-**объект** (MCP-спека), списки — конверт `{items, total[, page, per_page]}`; у мутационных инструментов (`update_*`/`delete_*`/`add_*`/`decline_*`) объявлен `outputSchema` (runtime-валидация включена). Для экономии токенов `list_products`/`list_pages`/`list_blog_posts` по умолчанию возвращают summary (`summary: true`) без тяжёлых полей — полный объект по `include_full`/`include_content`/`include_body` или через `get_*`.
 
 ```json
 {
@@ -958,7 +958,7 @@ Create/update/delete-инструменты возвращают подробн�
 | Параметр | Тип | Обязательный | Описание |
 |----------|-----|--------------|----------|
 | page | integer | Нет | Номер страницы (по умолчанию 1) |
-| per_page | integer | Нет | Количество на странице (макс. 250, по умолчанию 25) |
+| per_page | integer | Нет | Количество на странице (макс. 250, по умолчанию **10**; для больших выгрузок — `export_products`) |
 | category_id | integer | Нет | Фильтр по категории |
 | collection_id | integer | Нет | Фильтр по коллекции |
 | q | string | Нет | Поиск по названию/артикулу |
@@ -1495,11 +1495,13 @@ Create/update/delete-инструменты возвращают подробн�
 
 ### list_blog_posts
 
-Получить список записей в блоге. Конверт `{items, total, summary}`; по умолчанию `body_html` не включается (полный текст — `get_blog_post`).
+Получить список записей в блоге. Конверт `{items, total, page, per_page, summary}`; по умолчанию `body_html` не включается (полный текст — `get_blog_post`). Пагинация режется локально (InSales не документирует `page`/`per_page` у `articles.json`), `total` — все записи блога, не размер страницы.
 
 | Параметр | Тип | Обязательный | Описание |
 |----------|-----|--------------|----------|
 | blog_id | string | Да | ID блога |
+| page | integer | Нет | Номер страницы (по умолчанию 1) |
+| per_page | integer | Нет | Записей на странице (макс. 250, по умолчанию 25) |
 | include_body | boolean | Нет | Включить полный `body_html` статей (по умолчанию — только id/title/handle/author/published_at) |
 
 ### get_blog_post

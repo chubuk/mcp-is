@@ -39,6 +39,8 @@ NGINX_HTTPS_PORT=8443
 
 С 0.16.0 тяжёлые `list_*` отдают **summary** (`summary: true` в конверте): у `list_products` нет `description`/`short_description`/`images`/`field_values`/`properties`/`characteristics`/`option_names` (варианты и цены остаются), у `list_pages` нет `content`, у `list_blog_posts` нет `body_html`. Это экономит до 90% токенов. Полный объект: `include_full=true` / `include_content=true` / `include_body=true` либо `get_product` / `get_page` / `get_blog_post`.
 
+Крупные списки не дублируются в текстовой части ответа: `content[0].text` — короткое превью (`N items (total=…): первые id/title`), а полный JSON всегда в `result.structuredContent`. **Скрипты должны парсить `structuredContent`, а не text** — иначе на больших выдачах получите превью вместо данных.
+
 ### Как AI работает с пользовательскими полями товаров?
 
 1. `list_product_fields` — справочник (`handle`, `title`, `type`)

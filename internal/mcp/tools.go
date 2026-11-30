@@ -160,10 +160,10 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 	// === ТОВАРЫ ===
 	registerTool("list_products", "Получить список товаров магазина с пагинацией и фильтрацией",
 		mcp.NewTool("list_products",
-			mcp.WithDescription("List products with pagination and filters. Returns a summary envelope {items,total,page,per_page,summary}: heavy fields (description, short_description, images, field_values, properties, characteristics, option_names) are omitted; variants and prices are kept. total = items in this response, not the catalog size. Pass include_full=true for the full objects, or get_product for one product. IDs and handles are language-invariant."),
+			mcp.WithDescription("List products with pagination and filters. Summary by default (no description/images/field_values; variants and prices kept); include_full=true or get_product for full objects. total = items in this response, not the catalog size; bulk export — export_products."),
 			mcp.WithToolTitle("Список товаров"),
 			mcp.WithNumber("page", mcp.Description("Номер страницы"), mcp.DefaultNumber(1)),
-			mcp.WithNumber("per_page", mcp.Description("Товаров на странице (макс 250)"), mcp.DefaultNumber(25)),
+			mcp.WithNumber("per_page", mcp.Description("Товаров на странице (макс 250, по умолчанию 10; для больших выгрузок — export_products)"), mcp.DefaultNumber(10)),
 			mcp.WithString("category_id", mcp.Description("Фильтр по категории")),
 			mcp.WithString("collection_id", mcp.Description("Фильтр по коллекции")),
 			mcp.WithString("q", mcp.Description("Поиск по названию/артикулу")),
@@ -171,7 +171,7 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 			mcp.WithNumber("from_id", mcp.Description("ID начиная с которого получать данные")),
 			mcp.WithBoolean("with_deleted", mcp.Description("Включить удалённые товары")),
 			mcp.WithBoolean("deleted", mcp.Description("Только удалённые товары")),
-			mcp.WithBoolean("include_full", mcp.Description("Вернуть полные объекты (description/images/field_values и т.д.), по умолчанию — summary без тяжёлых полей")),
+			mcp.WithBoolean("include_full", mcp.Description("Полные объекты вместо summary")),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithIdempotentHintAnnotation(true),
 			mcp.WithOpenWorldHintAnnotation(false),
@@ -821,13 +821,14 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === СТРАНИЦЫ ===
 	addTool(s, mcp.NewTool("list_pages",
-		mcp.WithDescription("List pages. Returns a summary envelope {items,total,page,per_page,summary} without page content; pass include_content=true for full HTML, or get_page for one page. total = items in this response, not the catalog size. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список страниц магазина"),
+		mcp.WithDescription("List pages. Summary by default (no content); include_content=true or get_page for full HTML. total = items in this response, not the catalog size."), mcp.WithToolTitle("Получить список страниц магазина"),
 		mcp.WithNumber("page", mcp.DefaultNumber(1)),
 		mcp.WithNumber("per_page", mcp.DefaultNumber(25)),
-		mcp.WithBoolean("include_content", mcp.Description("Включить полный content страниц (по умолчанию — только id/title/handle/даты)")),
+		mcp.WithBoolean("include_content", mcp.Description("Включить HTML content (по умолчанию — без содержимого)")),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithOutputSchema[PagesPage](),
 	), listPagesHandler(svc))
 
 	addTool(s, mcp.NewTool("get_page",
@@ -1197,12 +1198,15 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === ЗАПИСИ БЛОГА ===
 	addTool(s, mcp.NewTool("list_blog_posts",
-		mcp.WithDescription("List blog posts. Returns a summary envelope {items,total,summary} with id/title/handle/author/published_at and no body_html; pass include_body=true for full article bodies, or get_blog_post for one post. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список записей в блоге"),
+		mcp.WithDescription("List blog posts. Summary by default (no body_html); include_body=true or get_blog_post for full articles. total = posts in the blog, not in this page."), mcp.WithToolTitle("Получить список записей в блоге"),
 		mcp.WithString("blog_id", mcp.Required(), mcp.Description("ID блога")),
-		mcp.WithBoolean("include_body", mcp.Description("Включить полный body_html статей (по умолчанию — summary без тел)")),
+		mcp.WithNumber("page", mcp.Description("Номер страницы"), mcp.DefaultNumber(1)),
+		mcp.WithNumber("per_page", mcp.Description("Записей на странице (макс 250, по умолчанию 25)"), mcp.DefaultNumber(25)),
+		mcp.WithBoolean("include_body", mcp.Description("Включить body_html (по умолчанию — без тел)")),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithOutputSchema[BlogPostsPage](),
 	), listBlogPostsHandler(svc))
 
 	addTool(s, mcp.NewTool("get_blog_post",
