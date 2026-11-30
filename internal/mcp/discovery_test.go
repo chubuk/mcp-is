@@ -281,3 +281,39 @@ func TestListProductsEnvelope(t *testing.T) {
 		}
 	}
 }
+
+// limit обрезает выдачу, total остаётся числом совпадений до обрезки.
+func TestSearchInSalesTools_Limit(t *testing.T) {
+	s := server.NewMCPServer("test", "1.0")
+	for _, name := range []string{"zzz_one", "zzz_two", "zzz_three", "zzz_four", "zzz_five"} {
+		s.AddTool(mcp.NewTool(name, mcp.WithDescription("zzz item"),
+			mcp.WithReadOnlyHintAnnotation(true)),
+			func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return mcp.NewToolResultText("[]"), nil
+			})
+	}
+	RegisterDiscoveryTools(s, nil, nil)
+	h := searchInSalesToolsHandler(s)
+	req := mcp.CallToolRequest{Params: mcp.CallToolParams{
+		Name:      "search_insales_tools",
+		Arguments: map[string]any{"query": "zzz", "limit": float64(2)},
+	}}
+	res, err := h(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		Items []any `json:"items"`
+		Total int   `json:"total"`
+	}
+	text := res.Content[0].(mcp.TextContent).Text
+	if err := json.Unmarshal([]byte(text), &payload); err != nil {
+		t.Fatalf("decode search result: %v (%s)", err, text)
+	}
+	if len(payload.Items) != 2 {
+		t.Errorf("items = %d, want 2 (limit)", len(payload.Items))
+	}
+	if payload.Total != 5 {
+		t.Errorf("total = %d, want 5 (matches before limit)", payload.Total)
+	}
+}

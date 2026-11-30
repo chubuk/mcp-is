@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-11-30 (экономия токенов: summary list-инструментов, компактный ответ, 401-заголовки)
+
+### Исправлено
+- **Компактный JSON в TextContent**: `toolResult` больше не отдаёт pretty-printed дубль `structuredContent` — один и тот же payload уходит компактным JSON (экономия ~8% text-части на каждом вызове; данные не дублируются по объёму отступов).
+- **`list_blog_posts` больше не обещает несуществующую пагинацию**: в описании не было ни `page`, ни `per_page`, но оно их обещало; конверт теперь `{items, total, summary}`, а тяжёлый `body_html` по умолчанию не включается.
+- **401 отдаёт `WWW-Authenticate` и `Content-Type: application/json`**: раньше `http.Error` давал `text/plain` без challenge (HTTP-auth интероп). 403 — JSON без challenge.
+- **`store_info` по умолчанию компактный**: `capabilities`, `domain_index`, `catalog_changes`, `direct_rest` — только за `include_details=true`; лёгкая идентификация и `catalog_version`/`catalog_date` остаются всегда.
+
+### Добавлено
+- **Summary-режим list-инструментов** (экономия до ~90% на тяжёлых списках): `list_products` (без `description`/`short_description`/`images`/`field_values`/`properties`/`characteristics`/`option_names`, `variants` и цены остаются), `list_pages` (без `content`), `list_blog_posts` (без `body_html`). В конверте `summary: true`; полный объект — `include_full` / `include_content` / `include_body` или `get_*`.
+- **`search_insales_tools`**: параметр `limit` (по умолчанию 20, макс 100); `total` — число совпадений до обрезки.
+- **`store_info`**: параметр `include_details`.
+
+### Изменено
+- **Форма ответа `list_pages`**: в конверте появились `page`/`per_page` (раньше их не было, хотя пагинация работала) и `summary`.
+
 ## [0.15.2] — 2026-11-30 (фикс часового цикла обновления сертификата, сторож диска)
 
 ### Исправлено

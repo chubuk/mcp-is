@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -153,5 +154,39 @@ func TestNoStoreMiddleware(t *testing.T) {
 	}
 	if w.Code != http.StatusOK {
 		t.Errorf("expected 200, got %d", w.Code)
+	}
+}
+
+// 401 обязан быть JSON с WWW-Authenticate challenge; 403 — JSON без challenge (F9).
+func TestAuthErrorHeaders(t *testing.T) {
+	mgr := NewJWTManager("test-secret", 24*time.Hour)
+	handler := JWTMiddleware(mgr)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", ct)
+	}
+	if h := w.Header().Get("WWW-Authenticate"); !strings.HasPrefix(h, "Bearer") {
+		t.Errorf("WWW-Authenticate = %q, want Bearer challenge", h)
+	}
+
+	roleHandler := RequireRole("admin")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("handler should not be called")
+	}))
+	w = httptest.NewRecorder()
+	roleHandler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", w.Code)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("403 Content-Type = %q, want application/json", ct)
+	}
+	if h := w.Header().Get("WWW-Authenticate"); h != "" {
+		t.Errorf("403 must not carry WWW-Authenticate, got %q", h)
 	}
 }

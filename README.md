@@ -107,7 +107,7 @@ curl http://localhost:8080/health
 
 ## MCP Инструменты
 
-Реализовано через [mcp-go SDK](https://github.com/mark3labs/mcp-go) (MCP 2025-11-25). **282 инструмента** (121 read / 108 write / 53 delete). Каждый имеет аннотации `readOnlyHint`/`destructiveHint`/`idempotentHint`/`openWorldHint`. Описания tools — EN, заголовки `title` — RU. Результат — JSON text + `structuredContent` (structuredContent всегда JSON-объект, списки — конверт `{items, total}`; `outputSchema` объявлен у core-инструментов и у мутаций — `MutationResult` с `changed_fields`/`deleted`). Мутации — best effort (InSales API нетранзакционен): после create/update рекомендуется verify-after-write через `get_*`.
+Реализовано через [mcp-go SDK](https://github.com/mark3labs/mcp-go) (MCP 2025-11-25). **282 инструмента** (121 read / 108 write / 53 delete). Каждый имеет аннотации `readOnlyHint`/`destructiveHint`/`idempotentHint`/`openWorldHint`. Описания tools — EN, заголовки `title` — RU. Результат — компактный JSON text + `structuredContent` (structuredContent всегда JSON-объект, списки — конверт `{items, total}`; `outputSchema` объявлен у core-инструментов и у мутаций — `MutationResult` с `changed_fields`/`deleted`). Для экономии токенов `list_products`/`list_pages`/`list_blog_posts` по умолчанию отдают summary без тяжёлых полей (`summary: true` в конверте), полный объект — `include_full` / `include_content` / `include_body` или `get_*`. Мутации — best effort (InSales API нетранзакционен): после create/update рекомендуется verify-after-write через `get_*`.
 
 По умолчанию `tools/list` возвращает **core surface** (49 tools: товары/заказы/клиенты/категории/коллекции/поля/пайплайны/экспорт + полный цикл блога + `create/update/delete_product`, `add_image`, `update_variant`, `create/update_order`, `add_order_line`; включая discovery meta-tools `search_insales_tools`/`call_insales_tool`/`store_info`). Полный каталог — `search_insales_tools` → `call_insales_tool` или `MCP_TOOLS_MODE=all`; в инструкциях подключения видно «показано X из N».
 
@@ -132,14 +132,14 @@ curl http://localhost:8080/health
 
 | Инструмент | Описание | Параметры |
 |------------|----------|-----------|
-| `search_insales_tools` | Поиск tool по ключевому слову | `query`, `resource?` |
+| `search_insales_tools` | Поиск tool по ключевому слову | `query`, `resource?`, `limit?` (по умолчанию 20; `total` — совпадений до обрезки) |
 | `call_insales_tool` | Вызов любого tool из каталога | `name`, `args?` |
 
 ### Товары
 
 | Инструмент | Описание | Параметры |
 |------------|----------|-----------|
-| `list_products` | Список товаров | `page`, `per_page`, `category_id`, `collection_id`, `q` |
+| `list_products` | Список товаров (по умолчанию summary: без description/images/field_values) | `page`, `per_page`, `category_id`, `collection_id`, `q`, `include_full?` |
 | `get_product` | Детали товара (field_values c handle/title) | `product_id` |
 | `create_product` | Создать товар | `title`, `price`, `description`, `vendor`, `sku`, `quantity` |
 | `update_product` | Обновить товар (только изменяемые поля) | `product_id`, `title`, `description`, `short_description`, `vendor`, `sku`, `html_title`, `meta_keywords`, `meta_description`, `category_id`, `clear_fields` |
@@ -246,7 +246,7 @@ curl http://localhost:8080/health
 
 | Инструмент | Описание | Параметры |
 |------------|----------|-----------|
-| `list_pages` | Список страниц | `page`, `per_page` |
+| `list_pages` | Список страниц (по умолчанию без `content`) | `page`, `per_page`, `include_content?` |
 | `get_page` | Страница по ID | `page_id` |
 | `create_page` | Создать страницу | `title`, `content`, `handle` |
 | `update_page` | Обновить страницу | `page_id`, `title`, `content`, `handle` |
@@ -311,7 +311,7 @@ curl http://localhost:8080/health
 
 | Инструмент | Описание | Параметры |
 |------------|----------|-----------|
-| `list_blog_posts` | Записи блога | `blog_id` |
+| `list_blog_posts` | Записи блога (по умолчанию без `body_html`) | `blog_id`, `include_body?` |
 | `get_blog_post` | Запись по ID | `blog_id`, `post_id` |
 | `create_blog_post` | Создать запись | `blog_id`, `title`, `body_html` |
 | `update_blog_post` | Обновить запись | `blog_id`, `post_id`, `title`, `body_html` |

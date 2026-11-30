@@ -290,7 +290,7 @@ curl -X POST http://localhost:8080/mcp \
   }'
 ```
 
-Ответ:
+Ответ (компактный JSON; `list_products` по умолчанию — summary без description/images, полный объект — `include_full: true`):
 ```json
 {
   "jsonrpc": "2.0",
@@ -298,8 +298,9 @@ curl -X POST http://localhost:8080/mcp \
   "result": {
     "content": [{
       "type": "text",
-      "text": "[{\"id\":\"275637484\",\"title\":\"ЛЕВЕТОН П 60...\"}]"
-    }]
+      "text": "{\"items\":[{\"id\":\"275637484\",\"title\":\"ЛЕВЕТОН П 60...\",\"variants\":[...]}],\"total\":1,\"page\":1,\"per_page\":5,\"summary\":true}"
+    }],
+    "structuredContent": {"items":[...],"total":1,"page":1,"per_page":5,"summary":true}
   }
 }
 ```

@@ -78,3 +78,42 @@ func TestBuildInstructions_Unbound(t *testing.T) {
 		t.Error("base instructions must be preserved")
 	}
 }
+
+// store_info по умолчанию — только идентификация + версия каталога;
+// тяжёлые блоки (capabilities/domain_index/catalog_changes/direct_rest)
+// отдаются за include_details=true.
+func TestStoreInfo_CompactByDefault(t *testing.T) {
+	res, err := storeInfoHandler()(boundCtx(), mcp.CallToolRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info map[string]any
+	json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &info)
+
+	for _, key := range []string{"capabilities", "domain_index", "catalog_changes", "direct_rest"} {
+		if _, present := info[key]; present {
+			t.Errorf("default store_info must not contain %q", key)
+		}
+	}
+	if info["catalog_version"] == nil || info["catalog_date"] == nil {
+		t.Errorf("default store_info must keep catalog_version/date: %v", info)
+	}
+	if info["tools"] == nil {
+		t.Error("default store_info must keep tools counters")
+	}
+
+	req := mcp.CallToolRequest{Params: mcp.CallToolParams{
+		Name:      "store_info",
+		Arguments: map[string]any{"include_details": true},
+	}}
+	res, err = storeInfoHandler()(boundCtx(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal([]byte(res.Content[0].(mcp.TextContent).Text), &info)
+	for _, key := range []string{"domain_index", "catalog_changes", "direct_rest"} {
+		if _, present := info[key]; !present {
+			t.Errorf("include_details store_info must contain %q", key)
+		}
+	}
+}

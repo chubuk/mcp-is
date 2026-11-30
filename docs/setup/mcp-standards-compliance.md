@@ -46,7 +46,7 @@
 - **512-byte identity margin** — banner (502 bytes with prod counters) pushes `Connection:` to byte ~502/512 (storeinfo_test.go:67). Test green, but any banner growth breaks it; consider banner after the identity header or a slightly relaxed budget.
 - **Read tools omit explicit `destructiveHint`** (default true — contradicts their readOnly nature) — pre-existing, untouched by this diff; harmless for clients that key off `readOnlyHint`, misleading for clients that filter on destructive. Sweep with the descriptions pass (Sentry compile-time style).
 - **`call_insales_tool` hidden in read-only sessions** (it is `readOnlyHint=false`) — long-tail *reads* are unreachable via the meta-tool in RO mode; pre-existing design, consider a read-only dispatch path later.
-- **Protocol 2026-07-28 migration** (`server/discover`, `resultType`, stateless) and **OAuth 2.1 + RFC 8707** — separate roadmap (REPORT D6); API-key + per-shop DB creds remain acceptable for private hosting.
+- **Protocol 2026-07-28 migration** (`server/discover`, `resultType`, stateless, `ttlMs`/`cacheScope`) and **OAuth 2.1 + RFC 8707** — отдельный roadmap после аудита v0.15.2 (не входит в 0.16.0); API-key + per-shop DB creds остаются допустимыми для private hosting. Follow-up того же roadmap: пагинация `list_blog_posts` (нужно сначала подтвердить, что `GET /blogs/:id/articles.json` понимает `page`/`per_page`).
 - **Opaque cursors for lists** — page/per_page house envelope fine for data pagination [48]; cursors only for protocol-level list pagination.
 - **Full descriptions pass & EN/RU decision** — planned E/D2 + D5; param-level caveats in this diff are good.
 - **Verb-family rename of tool names** — breaking without aliases; arg-level `renameArgs` + `retiredTools` are the right first steps.

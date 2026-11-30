@@ -13,6 +13,25 @@ type ProductsPage struct {
 	Total   int               `json:"total"`
 	Page    int               `json:"page"`
 	PerPage int               `json:"per_page"`
+	Summary bool              `json:"summary,omitempty"`
+}
+
+// PagesPage — конверт list_pages: summary=true означает, что content страниц
+// не включён (полный текст — get_page или include_content=true).
+type PagesPage struct {
+	Items   []insales.Page `json:"items"`
+	Total   int            `json:"total"`
+	Page    int            `json:"page"`
+	PerPage int            `json:"per_page"`
+	Summary bool           `json:"summary,omitempty"`
+}
+
+// BlogPostsPage — конверт list_blog_posts: summary=true означает, что body_html
+// не включён (полный текст — get_blog_post или include_body=true).
+type BlogPostsPage struct {
+	Items   []insales.BlogPost `json:"items"`
+	Total   int                `json:"total"`
+	Summary bool               `json:"summary,omitempty"`
 }
 
 type OrdersPage struct {

@@ -212,6 +212,7 @@ func RegisterDiscoveryTools(s *server.MCPServer, _ *service.Service, auditRepo *
 		mcp.WithToolTitle("Поиск инструментов InSales"),
 		mcp.WithString("query", mcp.Required(), mcp.Description("Keyword or tool name fragment, e.g. 'discount' or 'menu'")),
 		mcp.WithString("resource", mcp.Description("Optional resource filter: product, order, client, collection, category, menu, delivery, payment, field")),
+		mcp.WithNumber("limit", mcp.Description("Максимум совпадений в ответе (1–100, по умолчанию 20); total — число совпадений до обрезки"), mcp.DefaultNumber(20)),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
@@ -228,8 +229,9 @@ func RegisterDiscoveryTools(s *server.MCPServer, _ *service.Service, auditRepo *
 	), callInSalesToolHandler(s, auditRepo))
 
 	addTool(s, mcp.NewTool("store_info",
-		mcp.WithDescription("Identify the store this connection is bound to. Returns connection alias, store name, domain and binding state — the ground truth before any write. All other tools operate on this store only."),
+		mcp.WithDescription("Identify the store this connection is bound to. Returns connection alias, store name, domain and binding state — the ground truth before any write. All other tools operate on this store only. Catalog version/date are always included; pass include_details=true for capability probes, domain index and catalog changes."),
 		mcp.WithToolTitle("Магазин этого соединения"),
+		mcp.WithBoolean("include_details", mcp.Description("Включить capabilities, domain_index, catalog_changes и direct_rest (по умолчанию — только идентификация и версия каталога)")),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
@@ -238,7 +240,7 @@ func RegisterDiscoveryTools(s *server.MCPServer, _ *service.Service, auditRepo *
 
 // storeInfoHandler reports the connection identity from auth context — no InSales call.
 func storeInfoHandler() server.ToolHandlerFunc {
-	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		shopID, _ := ctx.Value(auth.ShopIDKey).(string)
 		shopName, _ := ctx.Value(auth.ShopNameKey).(string)
 		connName, _ := ctx.Value(auth.ConnectionNameKey).(string)
@@ -258,56 +260,63 @@ func storeInfoHandler() server.ToolHandlerFunc {
 		}
 		// Каталог инструментов (W6/W7): честные счётчики per-ctx + оглавление доменов.
 		visible, total := catalogCounts(ctx)
-		domainIndex := map[string]int{}
-		for _, m := range registeredToolMeta {
-			if d := ToolDomain(m.Name); d != "" {
-				domainIndex[d]++
-			}
-		}
 		info["tools"] = map[string]any{
 			"total":   total,
 			"visible": visible,
 			"mode":    toolsMode(),
 		}
-		info["domain_index"] = domainIndex
 		info["catalog_version"] = catalogVersion
 		info["catalog_date"] = catalogDate
-		info["catalog_changes"] = catalogChanges
-		// Capabilities-блок: права ключа магазина (из снимка probe).
-		if v, ok := ctx.Value(auth.CapabilitiesJSONKey).(string); ok && v != "" {
-			snap := core.ParseSnapshot(v)
-			if snap != nil {
-				var checkedAt string
-				summary := core.BuildSummary(snap, nil)
-				checkedAt = summary.CheckedAt
-				// Детали по доменам (включая since/source) — чтобы были понятны причины отказа.
-				domainDetails := make([]map[string]any, 0, len(core.ProbeDomains))
-				for _, dp := range core.ProbeDomains {
-					st := core.DomainStatus(snap, dp.Domain)
-					dc := snap.Domains[dp.Domain]
-					domainDetails = append(domainDetails, map[string]any{
-						"domain": dp.Domain,
-						"status": st,
-						"since":  dc.Since,
-						"source": dc.Source,
-					})
+		details := req.GetBool("include_details", false)
+		if details {
+			domainIndex := map[string]int{}
+			for _, m := range registeredToolMeta {
+				if d := ToolDomain(m.Name); d != "" {
+					domainIndex[d]++
 				}
-				info["capabilities"] = map[string]any{
-					"checked_at":     checkedAt,
-					"stale":          summary.Stale,
-					"credentials_ok": snap.CredentialsOK,
-					"allowed":        summary.AllowedDomains,
-					"denied":         summary.DeniedDomains,
-					"unknown":        summary.UnknownDomains,
-					"domains":        domainDetails,
-					"error":          snap.Error,
+			}
+			info["domain_index"] = domainIndex
+			info["catalog_changes"] = catalogChanges
+		}
+		// Capabilities-блок: права ключа магазина (из снимка probe).
+		if details {
+			if v, ok := ctx.Value(auth.CapabilitiesJSONKey).(string); ok && v != "" {
+				snap := core.ParseSnapshot(v)
+				if snap != nil {
+					var checkedAt string
+					summary := core.BuildSummary(snap, nil)
+					checkedAt = summary.CheckedAt
+					// Детали по доменам (включая since/source) — чтобы были понятны причины отказа.
+					domainDetails := make([]map[string]any, 0, len(core.ProbeDomains))
+					for _, dp := range core.ProbeDomains {
+						st := core.DomainStatus(snap, dp.Domain)
+						dc := snap.Domains[dp.Domain]
+						domainDetails = append(domainDetails, map[string]any{
+							"domain": dp.Domain,
+							"status": st,
+							"since":  dc.Since,
+							"source": dc.Source,
+						})
+					}
+					info["capabilities"] = map[string]any{
+						"checked_at":     checkedAt,
+						"stale":          summary.Stale,
+						"credentials_ok": snap.CredentialsOK,
+						"allowed":        summary.AllowedDomains,
+						"denied":         summary.DeniedDomains,
+						"unknown":        summary.UnknownDomains,
+						"domains":        domainDetails,
+						"error":          snap.Error,
+					}
 				}
 			}
 		}
 		if shopID == "" {
 			info["message"] = "AI-ключ не привязан к магазину. Попросите владельца привязать ключ к магазину в личном кабинете (раздел «AI-ключи») и повторите запрос."
 		}
-		info["direct_rest"] = "Прямой REST к InSales через этот ключ недоступен — используйте инструменты или call_insales_tool."
+		if details {
+			info["direct_rest"] = "Прямой REST к InSales через этот ключ недоступен — используйте инструменты или call_insales_tool."
+		}
 		return toolResult(info), nil
 	}
 }
@@ -381,11 +390,22 @@ func searchInSalesToolsHandler(s *server.MCPServer) server.ToolHandlerFunc {
 				"hint":          fmt.Sprintf("No tools matched. Try a shorter query or omit resource. Каталог: %d инструментов; оглавление доменов — store_info.", total),
 			})), nil
 		}
+		matched := len(matches)
+		limit := int(getFloat(req.GetArguments(), "limit", 20))
+		if limit < 1 {
+			limit = 20
+		}
+		if limit > 100 {
+			limit = 100
+		}
+		if len(matches) > limit {
+			matches = matches[:limit]
+		}
 		return mcp.NewToolResultText(formatResult(map[string]any{
 			"items":         matches,
-			"total":         len(matches),
+			"total":         matched,
 			"catalog_total": total,
-			"hint":          fmt.Sprintf("Найдено %d из %d. Call the tool via call_insales_tool with name and args, or call it directly if present in tools/list.", len(matches), total),
+			"hint":          fmt.Sprintf("Найдено %d из %d (показано %d). Call the tool via call_insales_tool with name and args, or call it directly if present in tools/list.", matched, total, len(matches)),
 		})), nil
 	}
 }

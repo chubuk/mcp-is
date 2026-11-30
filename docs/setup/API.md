@@ -863,7 +863,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "0.15.2"
+      "version": "0.16.0"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }
@@ -902,9 +902,9 @@ Authorization: Bearer <AI_KEY>
 
 ### store_info
 
-Идентификация соединения (без запроса к InSales). Поля: `connection_name`, `key_name`, `bound` (ключ привязан к магазину), `store:{id,name,shop_url}`, `read_only`, `direct_rest` (всегда «прямой REST недоступен»). Блок `capabilities` (при привязке): `{checked_at, stale, credentials_ok, allowed, denied, unknown, domains:[{domain,status,since,source}], error}` — снимок probe прав ключа; `since`/`source` (`probe`/`runtime_403`) объясняют, с какого момента и почему домен недоступен.
+Идентификация соединения (без запроса к InSales). По умолчанию (компактный режим) возвращает только `connection_name`, `key_name`, `bound` (ключ привязан к магазину), `store:{id,name,shop_url}`, `read_only`, `tools:{total, visible, mode}` (visible — сколько тулов реально видно этому ключу), `catalog_version`/`catalog_date` (дата схемы каталога — сверяйте с датой настроенных скриптов) и `message` (если ключ не привязан).
 
-Совместимость и охват каталога: `tools:{total, visible, mode}` (visible — сколько тулов реально видно этому ключу), `domain_index` (домен → число тулов, для навигации по каталогу), `catalog_version`/`catalog_date` (дата схемы каталога — сверяйте с датой настроенных скриптов) и `catalog_changes` (список последних изменений интерфейса: переименования, убранные параметры, новые механики).
+Тяжёлые блоки отдаются за `include_details=true`: `capabilities` (при привязке) — `{checked_at, stale, credentials_ok, allowed, denied, unknown, domains:[{domain,status,since,source}], error}`, снимок probe прав ключа (`since`/`source` = `probe`/`runtime_403` объясняют, с какого момента и почему домен недоступен); `domain_index` (домен → число тулов); `catalog_changes` (последние изменения интерфейса); `direct_rest` (всегда «прямой REST недоступен»).
 
 Отказы `call_insales_tool` для LLM:
 - политика ключа: `Инструмент "<имя>" отключён политикой ИИ-ключа — измените политику в настройках ключа`
@@ -956,6 +956,7 @@ Create/update/delete-инструменты возвращают подробн�
 | category_id | integer | Нет | Фильтр по категории |
 | collection_id | integer | Нет | Фильтр по коллекции |
 | q | string | Нет | Поиск по названию/артикулу |
+| include_full | boolean | Нет | Вернуть полные объекты (description/short_description/images/field_values/properties/characteristics/option_names); по умолчанию — summary без этих полей, в конверте `summary: true` |
 
 ### get_product
 
@@ -1234,12 +1235,13 @@ Create/update/delete-инструменты возвращают подробн�
 
 ### list_pages
 
-Получить список страниц магазина (статьи, публикации, информационные страницы).
+Получить список страниц магазина (статьи, публикации, информационные страницы). Конверт `{items, total, page, per_page, summary}`; по умолчанию `content` не включается.
 
 | Параметр | Тип | Обязательный | Описание |
 |----------|-----|--------------|----------|
 | page | integer | Нет | Номер страницы |
 | per_page | integer | Нет | Количество на странице |
+| include_content | boolean | Нет | Включить полный HTML `content` страниц (по умолчанию — только id/title/handle/даты) |
 
 ### get_page
 
@@ -1487,11 +1489,12 @@ Create/update/delete-инструменты возвращают подробн�
 
 ### list_blog_posts
 
-Получить список записей в блоге.
+Получить список записей в блоге. Конверт `{items, total, summary}`; по умолчанию `body_html` не включается (полный текст — `get_blog_post`).
 
 | Параметр | Тип | Обязательный | Описание |
 |----------|-----|--------------|----------|
 | blog_id | string | Да | ID блога |
+| include_body | boolean | Нет | Включить полный `body_html` статей (по умолчанию — только id/title/handle/author/published_at) |
 
 ### get_blog_post
 

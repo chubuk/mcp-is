@@ -24,7 +24,7 @@ func TestFormatResult(t *testing.T) {
 		{"string", "hello", `"hello"`},
 		{"number", 42, "42"},
 		{"bool", true, "true"},
-		{"map", map[string]any{"key": "value"}, "{\n  \"key\": \"value\"\n}"},
+		{"map", map[string]any{"key": "value"}, `{"key":"value"}`},
 	}
 
 	for _, tt := range tests {

@@ -88,6 +88,18 @@ func RequestIDMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// writeAuthError — JSON-ответ об ошибке аутентификации/авторизации.
+// 401 несёт WWW-Authenticate: HTTP-auth клиенты (и MCP-спека) ожидают
+// challenge, а http.Error давал text/plain без заголовка.
+func writeAuthError(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	if status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="mcp-is"`)
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(body))
+}
+
 func RecoveryMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -150,13 +162,13 @@ func JWTMiddleware(jwtMgr *JWTManager) func(http.Handler) http.Handler {
 			}
 
 			if tokenStr == "" {
-				http.Error(w, `{"error":"missing token"}`, http.StatusUnauthorized)
+				writeAuthError(w, http.StatusUnauthorized, `{"error":"missing token"}`)
 				return
 			}
 
 			claims, err := jwtMgr.ValidateToken(tokenStr)
 			if err != nil {
-				http.Error(w, `{"error":"invalid token"}`, http.StatusUnauthorized)
+				writeAuthError(w, http.StatusUnauthorized, `{"error":"invalid token"}`)
 				return
 			}
 
@@ -181,7 +193,7 @@ func RequireRole(roles ...string) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			role, _ := r.Context().Value(RoleKey).(string)
 			if role == "" || !allowed[role] {
-				http.Error(w, `{"error":"insufficient permissions"}`, http.StatusForbidden)
+				writeAuthError(w, http.StatusForbidden, `{"error":"insufficient permissions"}`)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -202,7 +214,7 @@ func APIKeyMiddleware(db *pgxpool.Pool) func(http.Handler) http.Handler {
 			}
 
 			if apiKey == "" {
-				http.Error(w, `{"error":"missing API key"}`, http.StatusUnauthorized)
+				writeAuthError(w, http.StatusUnauthorized, `{"error":"missing API key"}`)
 				return
 			}
 
@@ -222,7 +234,7 @@ func APIKeyMiddleware(db *pgxpool.Pool) func(http.Handler) http.Handler {
 
 			if err != nil {
 				slog.Warn("invalid api key", "hash", keyHash[:8]+"...")
-				http.Error(w, `{"error":"invalid API key"}`, http.StatusUnauthorized)
+				writeAuthError(w, http.StatusUnauthorized, `{"error":"invalid API key"}`)
 				return
 			}
 

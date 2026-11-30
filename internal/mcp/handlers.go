@@ -26,7 +26,7 @@ func formatResult(v any) string {
 	if v == nil {
 		return "null"
 	}
-	b, err := json.MarshalIndent(v, "", "  ")
+	b, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Sprintf("%v", v)
 	}
@@ -558,11 +558,24 @@ func listProductsHandler(svc *service.Service) func(ctx context.Context, req mcp
 		if err != nil {
 			return toolError(err), nil
 		}
+		full := req.GetBool("include_full", false)
+		delete(args, "include_full")
 		result, err := svc.GetProducts(ctx, page, perPage, args)
 		if err != nil {
 			return toolError(err), nil
 		}
-		return toolResult(ProductsPage{Items: result, Total: len(result), Page: page, PerPage: perPage}), nil
+		if !full {
+			for i := range result {
+				result[i].Description = ""
+				result[i].ShortDescription = ""
+				result[i].Images = nil
+				result[i].FieldValues = nil
+				result[i].Properties = nil
+				result[i].Characteristics = nil
+				result[i].OptionNames = nil
+			}
+		}
+		return toolResult(ProductsPage{Items: result, Total: len(result), Page: page, PerPage: perPage, Summary: !full}), nil
 	}
 }
 
@@ -692,7 +705,7 @@ func wrapArgsAudit(handler server.ToolHandlerFunc) server.ToolHandlerFunc {
 				tc.Text = formatResult(updated)
 				// Предупреждение «схема устарела» (W7): старый скрипт шлёт поля,
 				// которых нет в схеме — не молчим, как было с датой блога.
-				tc.Text = fmt.Sprintf("⚠ Проигнорированы аргументы %v — возможно, ваша интеграция настроена под старую схему; сверьте tools/list и store_info.catalog_changes.\n%s", ignored, tc.Text)
+				tc.Text = fmt.Sprintf("⚠ Проигнорированы аргументы %v — возможно, ваша интеграция настроена под старую схему; сверьте tools/list и store_info(include_details=true).catalog_changes.\n%s", ignored, tc.Text)
 				out.Content[0] = tc
 			}
 		}
@@ -1236,11 +1249,17 @@ func listPagesHandler(svc *service.Service) func(ctx context.Context, req mcp.Ca
 		if err != nil {
 			return toolError(err), nil
 		}
+		full := req.GetBool("include_content", false)
 		result, err := svc.ListPages(ctx, page, perPage)
 		if err != nil {
 			return toolError(err), nil
 		}
-		return toolResult(result), nil
+		if !full {
+			for i := range result {
+				result[i].Content = ""
+			}
+		}
+		return toolResult(PagesPage{Items: result, Total: len(result), Page: page, PerPage: perPage, Summary: !full}), nil
 	}
 }
 
@@ -1708,11 +1727,17 @@ func listBlogPostsHandler(svc *service.Service) func(ctx context.Context, req mc
 		if err != nil {
 			return toolError(err), nil
 		}
+		full := req.GetBool("include_body", false)
 		result, err := svc.ListBlogPosts(ctx, blogID)
 		if err != nil {
 			return toolError(err), nil
 		}
-		return toolResult(result), nil
+		if !full {
+			for i := range result {
+				result[i].BodyHTML = ""
+			}
+		}
+		return toolResult(BlogPostsPage{Items: result, Total: len(result), Summary: !full}), nil
 	}
 }
 

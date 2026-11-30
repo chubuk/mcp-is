@@ -118,7 +118,7 @@ func buildInstructions(ctx context.Context, base string) string {
 	// агент должен прочитать до работы с данными. Плоско и коротко.
 	visible, total := catalogCounts(ctx)
 	banner := fmt.Sprintf(
-		"Каталог схем %s (%s): настроились раньше — сверьте store_info (catalog_changes) с датой своих скриптов, потом работа с данными.\n"+
+		"Каталог схем %s (%s): сверьте store_info(include_details).catalog_changes с датой своих скриптов, потом работа с данными.\n"+
 			"Показано %d из %d тулов; полный каталог — search_insales_tools → call_insales_tool.\n"+
 			"«Невозможно» — только после ошибки API или ignored_keys; иначе порядок: store_info → search → call_insales_tool.\n\n",
 		catalogVersion, catalogDate, visible, total)
@@ -175,7 +175,7 @@ func NewMCPServer(svc *service.Service, readOnly, autoPDN bool, serverCountry st
 
 	s := server.NewMCPServer(
 		"mcp-is",
-		"0.15.2",
+		"0.16.0",
 		server.WithToolCapabilities(true),
 		server.WithToolFilter(toolFilter(readOnly)),
 		server.WithRecovery(),
