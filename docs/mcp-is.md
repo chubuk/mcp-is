@@ -24,6 +24,7 @@ MCP IS — MCP-сервер для интеграции ИИ-агентов с �
 
 ### MCP-инструменты InSales
 - **49 core-тулов** в `tools/list` по умолчанию (товары, заказы, клиенты, коллекции, блог, SEO, доп. поля); полный каталог (~287) — через `search_insales_tools` + `call_insales_tool` (progressive discovery).
+- Экономия токенов: `list_products` / `list_pages` / `list_blog_posts` по умолчанию отдают summary (`summary: true`) без `description`/`images`/`content`/`body_html`; полный объект — `include_full` / `include_content` / `include_body` или `get_*`. `search_insales_tools` ограничен `limit` (по умолчанию 20), `store_info` компактен, детали — `include_details=true`.
 - Классы операций: чтение / запись / удаление — политика ключа может запрещать классы целиком.
 - Загрузка картинок байтами (`image_data`), идемпотентность create-операций, фильтрация read-only ключей.
 

@@ -863,7 +863,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "0.16.0"
+      "version": "0.16.1"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }
@@ -874,7 +874,7 @@ Authorization: Bearer <AI_KEY>
 
 Получить список доступных инструментов.
 
-По умолчанию возвращается **core surface** (49 tools: products/orders/clients/categories/collections/product fields/pipelines/export + полный цикл блога (`list/get/create/update/delete_blog_posts`, `list/get/create/update_blog`) + `create/update/delete_product`, `add_image`, `update_variant`, `create/update_order`, `add_order_line` + `search_insales_tools`/`call_insales_tool`/`store_info`). Полный каталог (282) — через catalog meta-tools или env `MCP_TOOLS_MODE=all`; в инструкциях подключения видно «показано X из N», а прямой вызов скрытого тула отвечает подсказкой вызвать его через `call_insales_tool`. Инструменты denied-доменов (по capabilities-снимку) и запрещённые политикой ИИ-ключа в список не попадают. Результат каждого tool: JSON text + `structuredContent`; `structuredContent` всегда JSON-**объект** (MCP-спека), списки — конверт `{items, total[, page, per_page]}`; у мутационных инструментов (`update_*`/`delete_*`/`add_*`/`decline_*`) объявлен `outputSchema` (runtime-валидация включена).
+По умолчанию возвращается **core surface** (49 tools: products/orders/clients/categories/collections/product fields/pipelines/export + полный цикл блога (`list/get/create/update/delete_blog_posts`, `list/get/create/update_blog`) + `create/update/delete_product`, `add_image`, `update_variant`, `create/update_order`, `add_order_line` + `search_insales_tools`/`call_insales_tool`/`store_info`). Полный каталог (282) — через catalog meta-tools или env `MCP_TOOLS_MODE=all`; в инструкциях подключения видно «показано X из N», а прямой вызов скрытого тула отвечает подсказкой вызвать его через `call_insales_tool`. Инструменты denied-доменов (по capabilities-снимку) и запрещённые политикой ИИ-ключа в список не попадают. Результат каждого tool: **компактный** JSON text + `structuredContent` (одна и та же полезная нагрузка, без pretty-отступов); `structuredContent` всегда JSON-**объект** (MCP-спека), списки — конверт `{items, total[, page, per_page]}`; у мутационных инструментов (`update_*`/`delete_*`/`add_*`/`decline_*`) объявлен `outputSchema` (runtime-валидация включена). Для экономии токенов `list_products`/`list_pages`/`list_blog_posts` по умолчанию возвращают summary (`summary: true`) без тяжёлых полей — полный объект по `include_full`/`include_content`/`include_body` или через `get_*`.
 
 ```json
 {
@@ -883,6 +883,12 @@ Authorization: Bearer <AI_KEY>
   "id": 2
 }
 ```
+
+### Discovery meta-tools
+
+- `search_insales_tools` — аргументы `query`, `resource?`, `limit?` (по умолчанию 20, максимум 100). `total` в ответе — число совпадений **до** обрезки, `items` — первые `limit`.
+- `call_insales_tool` — аргументы `name`, `args?`. Прокидывает вызов в любой инструмент каталога, включая скрытые текущим `tools/list`.
+- `store_info` — аргумент `include_details?` (см. ниже).
 
 ### tools/call
 

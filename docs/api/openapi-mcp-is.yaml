@@ -10,7 +10,7 @@ info:
     
     ## Формат ответов
     Все ответы в формате JSON.
-  version: 0.16.0
+  version: 0.16.1
   contact:
     name: MCP IS
     url: https://github.com/chubuk/mcp-is
@@ -1090,6 +1090,30 @@ paths:
       responses:
         '200':
           description: JSON-RPC ответ
+        '401':
+          description: Нет или неверный API-ключ (Bearer / X-API-Key)
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                example: Bearer realm="mcp-is"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: missing API key
+        '403':
+          description: Ключу запрещён класс/домен операции
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
     get:
       summary: MCP SSE endpoint
       tags: [MCP]
@@ -1098,6 +1122,13 @@ paths:
       responses:
         '200':
           description: Server-Sent Events stream
+        '401':
+          description: Нет или неверный API-ключ (Bearer / X-API-Key)
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+                example: Bearer realm="mcp-is"
 
 components:
   securitySchemes:

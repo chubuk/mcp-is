@@ -40,10 +40,27 @@
 2. **Explicit `idempotentHint(false)` on 6 changed `create_*`** — `internal/mcp/tools.go:199-201` (create_product), `333-335` (create_order), `475-477` (create_client), `523-525` (create_category), `576-578` (create_collection), `1281-1283` (create_discount_code). Add `mcp.WithIdempotentHintAnnotation(false)` to each block (same as create_blog_post:1216, create_webhook:661, create_property_value:972). Default is already correct — this is Sentry-style completeness (all four hints explicit), the same class as prior FIX #3. Mechanical.
 3. **`update_blog_post` description return-shape mismatch** (prior minor #5, still open) — `internal/mcp/tools.go:1222`: says «Returns the updated object as JSON» but returns the MutationResult envelope `{ok, action, changed_fields:{old,new}, data}` (handlers.go:247-283). Exact fix: align with `update_product` (tools.go:206): `… Returns {ok, action, changed_fields:{old,new}, data}.` Note: the same stale wording sits on ~25 other `update_*` tools (pre-existing) — fix blog now (it changed in this diff), sweep the rest in the descriptions pass.
 
+## 2a. 0.16.0 — token-cost pass (post-audit)
+
+Applied from the external audit (`audit-mcp-is`, findings F1–F13):
+
+| Area | Change | Evidence |
+|---|---|---|
+| Token/result | `formatResult` → `json.Marshal` (compact JSON text instead of pretty duplicate of `structuredContent`) | internal/mcp/handlers.go |
+| Token/list | `list_products` / `list_pages` / `list_blog_posts` default to summary (`summary: true`); full object via `include_full` / `include_content` / `include_body`; `list_products` keeps `variants` (still required by `outputSchema`) | internal/mcp/handlers.go, output_schemas.go, tools.go |
+| Correctness | `list_blog_posts` description no longer promises `page`/`per_page` it never had; envelope `{items,total,summary}` | internal/mcp/tools.go |
+| Token/discovery | `search_insales_tools.limit` (default 20, max 100), `total` = matches before truncation | internal/mcp/discovery.go |
+| Token/identity | `store_info` compact by default; `capabilities`/`domain_index`/`catalog_changes`/`direct_rest` behind `include_details=true` (drift-guard text updated in instructions and `wrapArgsAudit`) | internal/mcp/discovery.go, server.go, handlers.go |
+| Standards/auth | 401 carries `WWW-Authenticate: Bearer` + `Content-Type: application/json`; 403 JSON without challenge | internal/auth/middleware.go |
+
+Measured on the live shop: `list_blog_posts` 116 744 → 5 025 B, `list_pages` 71 386 → 2 081 B, `store_info` 6 972 → 817 B.
+
+Still open (separate roadmap): protocol 2026-07-28, OAuth 2.1, `list_blog_posts` pagination (needs confirmation that `articles.json` honours `page`/`per_page`).
+
 ## 3. DEFER
 
 - **`hiddenToolError` "not_core" counts use `context.Background()`** (discovery.go:164-166) — «показано X из N» ignores session RO/caps, so numbers can overstate what tools/list shows; thread `ctx` through when convenient. Error stays actionable either way.
-- **512-byte identity margin** — banner (502 bytes with prod counters) pushes `Connection:` to byte ~502/512 (storeinfo_test.go:67). Test green, but any banner growth breaks it; consider banner after the identity header or a slightly relaxed budget.
+- **512-byte identity margin** — banner (≈477 bytes with prod counters после 0.16.0) pushes `Connection:` close to the 512 limit (storeinfo_test.go:67). Test green, but any banner growth breaks it; consider banner after the identity header or a slightly relaxed budget.
 - **Read tools omit explicit `destructiveHint`** (default true — contradicts their readOnly nature) — pre-existing, untouched by this diff; harmless for clients that key off `readOnlyHint`, misleading for clients that filter on destructive. Sweep with the descriptions pass (Sentry compile-time style).
 - **`call_insales_tool` hidden in read-only sessions** (it is `readOnlyHint=false`) — long-tail *reads* are unreachable via the meta-tool in RO mode; pre-existing design, consider a read-only dispatch path later.
 - **Protocol 2026-07-28 migration** (`server/discover`, `resultType`, stateless, `ttlMs`/`cacheScope`) and **OAuth 2.1 + RFC 8707** — отдельный roadmap после аудита v0.15.2 (не входит в 0.16.0); API-key + per-shop DB creds остаются допустимыми для private hosting. Follow-up того же roadmap: пагинация `list_blog_posts` (нужно сначала подтвердить, что `GET /blogs/:id/articles.json` понимает `page`/`per_page`).

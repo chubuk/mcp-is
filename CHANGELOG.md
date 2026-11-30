@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-11-30 (доки под 0.16.0, точность инструкций сервера)
+
+### Исправлено
+- **`InitializeResult.instructions` больше не обещают несуществующий конверт**: было «List results: {items, total, page, per_page}» — теперь `{items, total, page, per_page[, summary]}` с пояснением, что `summary: true` означает урезанный список и где взять полный объект (`include_full`/`include_content`/`include_body` или `get_*`).
+
+### Документация
+- `README.md`, `docs/setup/API.md`, `docs/setup/ARCHITECTURE.md`, `docs/mcp-is.md`, `docs/setup/FAQ.md`, `docs/mcp-acceptance-checklist.md`, `docs/setup/mcp-standards-compliance.md`, `docs/api/openapi-mcp-is.yaml`, `.mimocode/skills/insales-data/SKILL.md` приведены к поведению 0.16.0: компактный JSON text, summary-режимы list-инструментов, `limit` у поиска, компактный `store_info` (`include_details`), 401 с `WWW-Authenticate`.
+- OpenAPI: у `/mcp` описаны ответы `401` (заголовок `WWW-Authenticate`) и `403`.
+- Снята устаревшая запись «Blog/pages tools — не делаем, сломано на стороне InSales API»: инструменты работают, открытым остаётся только пагинация `list_blog_posts`.
+
 ## [0.16.0] — 2026-11-30 (экономия токенов: summary list-инструментов, компактный ответ, 401-заголовки)
 
 ### Исправлено

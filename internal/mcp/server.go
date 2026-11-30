@@ -80,7 +80,8 @@ For anything else use search_insales_tools(query) then call_insales_tool(name, a
 Set MCP_TOOLS_MODE=all to list every tool at once (more tokens, lower selection accuracy).
 
 ## Data conventions
-- List results: {items, total, page, per_page}. total = items in this response, NOT the catalog size (catalog size: get_products_count / export_products).
+- List results: {items, total, page, per_page[, summary]}. total = items in this response, NOT the catalog size (catalog size: get_products_count / export_products).
+- summary: true means the list was trimmed for token cost: list_products has no description/images/field_values, list_pages no content, list_blog_posts no body_html. Full objects: include_full / include_content / include_body, or get_product / get_page / get_blog_post.
 - IDs are strings. Field values include handle/title when available.
 - Argument values must be language-invariant: pass API ids/handles/enum codes as-is (do not translate).
 
@@ -175,7 +176,7 @@ func NewMCPServer(svc *service.Service, readOnly, autoPDN bool, serverCountry st
 
 	s := server.NewMCPServer(
 		"mcp-is",
-		"0.16.0",
+		"0.16.1",
 		server.WithToolCapabilities(true),
 		server.WithToolFilter(toolFilter(readOnly)),
 		server.WithRecovery(),

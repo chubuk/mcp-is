@@ -68,11 +68,11 @@
 
 ### 3. MCP Server (mcp-go SDK)
 - **282 инструмента** для работы с InSales (121 read / 108 write / 53 delete)
-- **Progressive discovery** — default `tools/list` ≈ core surface (~30) + `search_insales_tools` / `call_insales_tool`; полный каталог через catalog или `MCP_TOOLS_MODE=all`
+- **Progressive discovery** — default `tools/list` = core surface (49) + `search_insales_tools` / `call_insales_tool`; полный каталог через catalog или `MCP_TOOLS_MODE=all`
 - **Tool annotations** — readOnlyHint, destructiveHint, idempotentHint, openWorldHint
 - **Tool filtering** — read-only режим скрывает write-команды; nil ReadOnlyHint трактуется как write
 - **Server instructions** — discovery, envelope, language-invariant args, pipelines
-- **Результаты** — JSON text + structuredContent (двойная форма); structuredContent — всегда объект, списки в конверте `{items, total}`
+- **Результаты** — компактный JSON text + structuredContent (двойная форма); structuredContent — всегда объект, списки в конверте `{items, total}`; тяжёлые `list_*` по умолчанию отдают summary (`summary: true`) и полный объект только по `include_full`/`include_content`/`include_body`
 
 ### 4. Service Layer
 - **Service** — бизнес-логика, вызов InSales API
@@ -148,7 +148,7 @@ Tool filtering (tools/list возвращает только read-команды
 
 ```bash
 # Установка
-sudo dpkg -i mcp-is_0.16.0_amd64.deb
+sudo dpkg -i mcp-is_0.16.1_amd64.deb
 sudo nano /etc/mcp-is/.env
 sudo systemctl start mcp-is
 ```
@@ -235,4 +235,4 @@ sudo systemctl start mcp-is
 | OAuth 2.1 + RFC 9728 | отложено | public multi-tenant / paid tiers |
 | Verb-family rename (`issue_read`) | **не планируется** | breaking; только с alias-политикой ≥12 мес |
 | Registry publish (`server.json` есть в корне) | файл готов | публикация через `mcp-publisher` по команде |
-| Blog/pages tools | не делаем | сломано на стороне InSales API |
+| Blog/pages tools | работают с 0.13+ | `articles.json`/`pages.json` читаются; пагинация `list_blog_posts` — не подтверждена (0.16.0 отдаёт summary без `body_html`) |

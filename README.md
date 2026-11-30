@@ -134,6 +134,7 @@ curl http://localhost:8080/health
 |------------|----------|-----------|
 | `search_insales_tools` | Поиск tool по ключевому слову | `query`, `resource?`, `limit?` (по умолчанию 20; `total` — совпадений до обрезки) |
 | `call_insales_tool` | Вызов любого tool из каталога | `name`, `args?` |
+| `store_info` | Идентификация магазина и версия каталога схем | `include_details?` (capabilities/domain_index/catalog_changes) |
 
 ### Товары
 

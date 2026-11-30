@@ -49,7 +49,10 @@
 
 ## Памятка по mcp-is (частные случаи)
 
-- Core surface (`MCP_TOOLS_MODE=core`, по умолчанию) показывает ~30 инструментов;
+- Core surface (`MCP_TOOLS_MODE=core`, по умолчанию) показывает 49 инструментов;
   остальные вызываются через `call_insales_tool` — это не баг discovery.
 - `total` в конверте `{items, total}` = размер выдачи, не каталога.
+- `summary: true` в конверте `list_products`/`list_pages`/`list_blog_posts` = тяжёлые поля
+  урезаны намеренно (экономия токенов); полный объект — `include_full`/`include_content`/`include_body`.
+- `store_info` по умолчанию компактен; `capabilities`/`domain_index`/`catalog_changes` — за `include_details=true`.
 - Ответы `/mcp` всегда `Cache-Control: no-store`.

@@ -35,6 +35,10 @@ NGINX_HTTPS_PORT=8443
 - Или в Web UI: Магазины → редактировать → снять галку "Только чтение"
 - **`tools/list` по умолчанию возвращает core surface (49 tools)**, а не все 282. Для редких операций AI вызывает `search_insales_tools` → `call_insales_tool`, либо задайте `MCP_TOOLS_MODE=all`
 
+### Почему `list_products` не возвращает описание и картинки?
+
+С 0.16.0 тяжёлые `list_*` отдают **summary** (`summary: true` в конверте): у `list_products` нет `description`/`short_description`/`images`/`field_values`/`properties`/`characteristics`/`option_names` (варианты и цены остаются), у `list_pages` нет `content`, у `list_blog_posts` нет `body_html`. Это экономит до 90% токенов. Полный объект: `include_full=true` / `include_content=true` / `include_body=true` либо `get_product` / `get_page` / `get_blog_post`.
+
 ### Как AI работает с пользовательскими полями товаров?
 
 1. `list_product_fields` — справочник (`handle`, `title`, `type`)
