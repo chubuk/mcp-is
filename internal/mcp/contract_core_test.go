@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -115,5 +116,51 @@ func TestContractCreateToolsHaveIdempotencyKey(t *testing.T) {
 		if _, ok := st.Tool.InputSchema.Properties["idempotency_key"]; ok {
 			t.Errorf("non-create tool %q must not expose idempotency_key", name)
 		}
+	}
+}
+
+// TestContractAllTools — контракт на весь каталог (282), не только core (F12):
+// имя по спеку, непустые description/title, inputSchema-объект без boolean-подсхем,
+// полный набор аннотаций, наличие записи в реестре классов.
+func TestContractAllTools(t *testing.T) {
+	s := server.NewMCPServer("test", "1.0")
+	RegisterTools(s, nil)
+	RegisterDiscoveryTools(s, nil, nil)
+
+	nameRe := regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+	checked := 0
+	for name, st := range s.ListTools() {
+		if st == nil {
+			t.Fatalf("tool %q: nil entry", name)
+		}
+		tool := st.Tool
+		checked++
+		if !nameRe.MatchString(name) {
+			t.Errorf("tool %q: name violates MCP charset/length", name)
+		}
+		if tool.Description == "" {
+			t.Errorf("tool %q: empty description", name)
+		}
+		if tool.Title == "" {
+			t.Errorf("tool %q: empty title", name)
+		}
+		if tool.InputSchema.Type != "object" {
+			t.Errorf("tool %q: input schema type %q, want object", name, tool.InputSchema.Type)
+		}
+		for prop, def := range tool.InputSchema.Properties {
+			if _, isBool := def.(bool); isBool {
+				t.Errorf("tool %q: property %q is a bool schema", name, prop)
+			}
+		}
+		a := tool.Annotations
+		if a.ReadOnlyHint == nil || a.DestructiveHint == nil || a.IdempotentHint == nil || a.OpenWorldHint == nil {
+			t.Errorf("tool %q: incomplete annotation set", name)
+		}
+		if ToolMetaFor(name).Class == "" {
+			t.Errorf("tool %q: no toolMeta entry", name)
+		}
+	}
+	if checked < 200 {
+		t.Errorf("checked only %d tools — каталог должен быть полным", checked)
 	}
 }

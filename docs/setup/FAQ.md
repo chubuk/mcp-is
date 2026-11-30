@@ -35,6 +35,10 @@ NGINX_HTTPS_PORT=8443
 - Или в Web UI: Магазины → редактировать → снять галку "Только чтение"
 - **`tools/list` по умолчанию возвращает core surface (49 tools)**, а не все 282. Для редких операций AI вызывает `search_insales_tools` → `call_insales_tool`, либо задайте `MCP_TOOLS_MODE=all`
 
+### Как подключиться по MCP 2026-07-28?
+
+Сервер поддерживает обе ревизии: legacy-хендшейк `initialize` (отдаёт `2025-11-25`) и современный stateless-режим. Современные клиенты делают `server/discover` с заголовками `MCP-Protocol-Version: 2026-07-28` и `Mcp-Method: server/discover` и `_meta` (`io.modelcontextprotocol/protocolVersion`, `clientInfo`, `clientCapabilities`). Пример запроса — в `docs/setup/API.md`, раздел «server/discover». Если клиент умеет только `initialize` — ничего менять не нужно.
+
 ### Почему `list_products` не возвращает описание и картинки?
 
 С 0.16.0 тяжёлые `list_*` отдают **summary** (`summary: true` в конверте): у `list_products` нет `description`/`short_description`/`images`/`field_values`/`properties`/`characteristics`/`option_names` (варианты и цены остаются), у `list_pages` нет `content`, у `list_blog_posts` нет `body_html`. Это экономит до 90% токенов. Полный объект: `include_full=true` / `include_content=true` / `include_body=true` либо `get_product` / `get_page` / `get_blog_post`.
