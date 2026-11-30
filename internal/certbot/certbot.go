@@ -89,10 +89,23 @@ func (s *CertbotService) RenewCert(domain string) error {
 	_ = s.settingsRepo.Set("cert_needs_attention", "false")
 	_ = s.settingsRepo.Set("last_renew_error", "")
 	_ = s.settingsRepo.Set("retry_count", "0")
-	_ = s.settingsRepo.Set("cert_expires_at", time.Now().Add(90*24*time.Hour).Format(time.RFC3339))
+	// Срок серта в БД пишет CheckRenewal из реального NotAfter: выдуманное
+	// now+90d раньше перекрывало правду и в админке показывалась ложная дата.
 
 	s.reloadNginx()
+	s.fixCertPerms()
 	return nil
+}
+
+// fixCertPerms делает каталог archive проходимым для app (uid 1001): сертификат
+// читается только через симлинки live -> archive, а certbot создаёт archive с 0700 root.
+// Без этого GetCertInfo получает Permission denied, и статус серта в админке врёт.
+// Только 755 на каталог: файлы внутри уже 644, privkey*.pem остаётся 600 root.
+func (s *CertbotService) fixCertPerms() {
+	cmd := exec.Command("docker", "exec", "mcp_is_nginx", "chmod", "755", "/etc/letsencrypt/archive")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		slog.Warn("failed to fix cert dir permissions", "error", err, "output", string(out))
+	}
 }
 
 func (s *CertbotService) GetCertInfo(domain string) (*CertInfo, error) {
@@ -100,11 +113,9 @@ func (s *CertbotService) GetCertInfo(domain string) (*CertInfo, error) {
 
 	data, err := os.ReadFile(certFile) // #nosec G304 -- cert path from admin-configured domain via filepath.Join
 	if err != nil {
-		return &CertInfo{
-			Domain:  domain,
-			Issuer:  "Self-signed",
-			IsValid: false,
-		}, nil
+		// Нельзя возвращать CertInfo{} с nil: нулевой ExpiresAt неотличим от
+		// «истёк 106751 день назад» и планировщик дёргает certbot каждый час.
+		return nil, fmt.Errorf("read certificate %s: %w", certFile, err)
 	}
 
 	block, _ := pem.Decode(data)
@@ -130,6 +141,13 @@ func (s *CertbotService) CheckRenewal(domain string) (needsRenewal bool, daysLef
 	if err != nil {
 		return false, 0, err
 	}
+	if info.ExpiresAt.IsZero() {
+		return false, 0, fmt.Errorf("certificate %s has no expiry date", domain)
+	}
+
+	// Единственный источник правды о сроке: раньше сюда попадало выдуманное now+90d.
+	_ = s.settingsRepo.Set("cert_expires_at", info.ExpiresAt.UTC().Format(time.RFC3339))
+	_ = s.settingsRepo.Set("cert_issuer", info.Issuer)
 
 	daysLeft = int(time.Until(info.ExpiresAt).Hours() / 24)
 	renewDaysStr := s.settingsRepo.GetDefault("renew_days_before", "30")

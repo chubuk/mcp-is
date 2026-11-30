@@ -111,20 +111,16 @@ func TestGetCertInfo_ExpiredCert(t *testing.T) {
 	}
 }
 
-func TestGetCertInfo_SelfSigned(t *testing.T) {
+func TestGetCertInfo_MissingCert(t *testing.T) {
 	dir := t.TempDir()
 
 	svc := &CertbotService{certPath: dir}
 	info, err := svc.GetCertInfo("missing.com")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if err == nil {
+		t.Fatalf("expected error for missing cert, got info %+v", info)
 	}
-
-	if info.Issuer != "Self-signed" {
-		t.Errorf("expected issuer %q, got %q", "Self-signed", info.Issuer)
-	}
-	if info.IsValid {
-		t.Error("expected IsValid=false for missing cert")
+	if info != nil {
+		t.Errorf("expected nil info, got %+v", info)
 	}
 }
 
@@ -185,6 +181,53 @@ func TestCheckRenewal_NoRenewalNeeded(t *testing.T) {
 	}
 	if daysLeft < 59 || daysLeft > 60 {
 		t.Errorf("expected ~60 days left, got %d", daysLeft)
+	}
+}
+
+func TestCheckRenewal_MissingCertIsErrorNotRenewal(t *testing.T) {
+	dir := t.TempDir()
+
+	settings := newMockSettings()
+	settings.Set("renew_days_before", "30")
+
+	svc := &CertbotService{settingsRepo: settings, certPath: dir}
+	needsRenewal, daysLeft, err := svc.CheckRenewal("permission-denied.com")
+
+	// Регресс: нулевой ExpiresAt давал daysLeft=-106751 и вечный вызов certbot.
+	if err == nil {
+		t.Fatal("expected error for unreadable cert")
+	}
+	if needsRenewal {
+		t.Error("expected needsRenewal=false: нечитаемый серт нельзя считать истёкшим")
+	}
+	if daysLeft < 0 {
+		t.Errorf("expected non-negative daysLeft, got %d", daysLeft)
+	}
+}
+
+func TestCheckRenewal_WritesRealExpiry(t *testing.T) {
+	dir := t.TempDir()
+	domain := "real.com"
+	expiresAt := time.Now().Add(45 * 24 * time.Hour).Truncate(time.Second)
+	generateTestCert(t, dir, domain, expiresAt)
+
+	settings := newMockSettings()
+	settings.Set("renew_days_before", "30")
+
+	svc := &CertbotService{settingsRepo: settings, certPath: dir}
+	if _, _, err := svc.CheckRenewal(domain); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got, err := time.Parse(time.RFC3339, settings.data["cert_expires_at"])
+	if err != nil {
+		t.Fatalf("cert_expires_at не записан или не парсится: %q (%v)", settings.data["cert_expires_at"], err)
+	}
+	if !got.Equal(expiresAt.UTC()) {
+		t.Errorf("expected cert_expires_at=%s из реального NotAfter, got %s", expiresAt.UTC(), got)
+	}
+	if settings.data["cert_issuer"] != domain {
+		t.Errorf("expected cert_issuer=%q, got %q", domain, settings.data["cert_issuer"])
 	}
 }
 

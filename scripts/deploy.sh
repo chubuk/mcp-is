@@ -620,27 +620,9 @@ setup_letsencrypt() {
 
     print_status "OK" "SSL сертификат получен для ${domain}"
 
-    # Настройка автоматического обновления
-    setup_certbot_cron "$domain"
-
+    # Автообновление живёт в планировщике приложения (internal/certbot), не в cron:
+    # он видит тот же том certbot_data, что nginx, и умеет рапортовать статус в админку.
     return 0
-}
-
-# Настройка cron для обновления сертификатов
-setup_certbot_cron() {
-    local domain="${1:-}"
-
-    local cron_cmd="0 3 * * 1 docker run --rm -v ${PROJECT_DIR}/certbot/conf:/etc/letsencrypt -v ${PROJECT_DIR}/certbot/www:/var/www/certbot certbot/certbot renew --quiet --post-hook 'docker exec mcp_is_nginx nginx -s reload' 2>&1 | logger -t certbot"
-
-    # Проверяем, нет ли уже такой задачи
-    if crontab -l 2>/dev/null | grep -qF "certbot"; then
-        print_status "INFO" "Cron для certbot уже настроен"
-    else
-        if confirm "Добавить cron для обновления SSL?"; then
-            (crontab -l 2>/dev/null; echo "$cron_cmd") | crontab -
-            print_status "OK" "Cron для обновления SSL добавлен"
-        fi
-    fi
 }
 
 # ============================================================================
@@ -686,6 +668,53 @@ install_logrotate() {
     fi
     cp "$src" "$dst"
     print_status "OK" "logrotate: $dst"
+}
+
+# Сторож диска: ежечасная автоочистка мусора + письмо при переполнении.
+# Живёт в cron от root, потому что app не имеет доступа к prune через dockerproxy.
+install_disk_guard() {
+    local script="${PROJECT_DIR}/scripts/disk-guard.sh"
+    local cron_dst="/etc/cron.d/mcp-is-guard"
+    local lr_dst="/etc/logrotate.d/mcp-is-guard"
+
+    if [[ ! -f "$script" ]]; then
+        print_status "WARN" "Скрипт ${script} не найден, сторож диска не настроен"
+        return 0
+    fi
+
+    if [[ "$DRY_RUN" == "true" ]]; then
+        print_status "INFO" "Dry run: настроит ${cron_dst}, ${lr_dst} и разово выполнит docker image prune -f"
+        return 0
+    fi
+
+    chmod +x "$script"
+
+    if [[ -f "$cron_dst" ]] && grep -qF "disk-guard.sh" "$cron_dst"; then
+        print_status "INFO" "Cron сторожа диска уже настроен"
+    else
+        printf '# MCP-IS: автоочистка диска и алерт при переполнении\n17 * * * * root %s 2>&1 | logger -t mcp-is-guard\n' \
+            "$script" >"$cron_dst"
+        chmod 644 "$cron_dst"
+        print_status "OK" "Cron: ${cron_dst}"
+    fi
+
+    if [[ ! -f "$lr_dst" ]]; then
+        cat >"$lr_dst" <<'EOF'
+/var/log/mcp-is-guard.log {
+    su root root
+    weekly
+    rotate 4
+    compress
+    missingok
+    notifempty
+    copytruncate
+}
+EOF
+        print_status "OK" "logrotate: ${lr_dst}"
+    fi
+
+    docker image prune -f >/dev/null 2>&1 || true
+    print_status "OK" "Сторож диска настроен"
 }
 
 # Загрузка конфигурации из .env
@@ -799,6 +828,9 @@ cmd_install() {
     # Ротация лога бэкапов
     install_logrotate
 
+    # Сторож диска (автоочистка + алерт)
+    install_disk_guard
+
     # Проверка состояния
     check_containers
 
@@ -856,6 +888,9 @@ cmd_update() {
 
     # Ожидание готовности
     wait_for_containers
+
+    # Сторож диска: обновление тоже оставляет старые образы
+    install_disk_guard
 
     # Проверка состояния
     check_containers

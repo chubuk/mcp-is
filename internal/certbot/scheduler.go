@@ -70,7 +70,9 @@ func (s *Scheduler) checkAndRenew() {
 	}
 
 	if !needsRenewal {
-		slog.Debug("certificate is fine", "domain", domain, "days_left", daysLeft)
+		// Info, а не Debug: раз в час это единственный признак, что планировщик жив
+		// и видит реальный срок серта (раньше тут всегда было -106751).
+		slog.Info("certificate is fine", "domain", domain, "days_left", daysLeft)
 		return
 	}
 
