@@ -19,7 +19,7 @@ require (
 )
 
 require (
-	github.com/chubuk/pagetree v0.4.0
+	github.com/chubuk/pagetree v0.5.0
 	github.com/gomarkdown/markdown v0.0.0-20261109103609-13f93121d67a
 )
 
@@ -41,5 +41,3 @@ require (
 	golang.org/x/sys v0.47.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
-
-replace github.com/chubuk/pagetree => ../pagetree

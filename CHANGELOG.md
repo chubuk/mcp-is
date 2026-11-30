@@ -25,7 +25,7 @@
 ## [0.19.0] — 2026-12-01 (главная = content/pages/index.md, страницы ошибок, гигиена контента)
 
 ### Добавлено
-- **Главная сайта из контента** (pagetree v0.6.0): `GET /` рендерит `content/pages/index.md` через page-шаблон темы; canonical/og:url/JSON-LD = `/`; «Главная» — первый пункт меню (сам `index.md` из навигации исключён); все формы `/pages/index*` → `301 /`.
+- **Главная сайта из контента** (pagetree v0.5.0): `GET /` рендерит `content/pages/index.md` через page-шаблон темы; canonical/og:url/JSON-LD = `/`; «Главная» — первый пункт меню (сам `index.md` из навигации исключён); все формы `/pages/index*` → `301 /`.
 - **Страницы ошибок из контента**: 404/500 — `content/pages/404.md`/`500.md` (`noindex`, status = код, fallback на встроенные страницы темы); 502/504 — статические `errors/*.html` в nginx-образе (приложение лежит → не дефолтная страница nginx).
 - `GET /` в nginx: `location = /` → app + `error_page 404 502 504 = @spa_root` — нет `index.md` или app недоступен → SPA-shell (сайт не «умирает»).
 
