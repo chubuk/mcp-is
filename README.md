@@ -37,7 +37,7 @@ scripts/
 - **Язык**: Go 1.26
 - **БД**: PostgreSQL 16
 - **Контейнеризация**: Docker (multi-stage сборка, статическая компиляция)
-- **Протокол**: MCP 2025-11-25 (через [mcp-go SDK](https://github.com/mark3labs/mcp-go))
+- **Протокол**: MCP 2026-07-28 (`server/discover`, stateless) + legacy 2025-11-25 (через [mcp-go SDK](https://github.com/mark3labs/mcp-go) v1.7.0)
 - **Транспорт**: Streamable HTTP
 - **Логирование**: slog (структурное JSON)
 
@@ -107,7 +107,7 @@ curl http://localhost:8080/health
 
 ## MCP Инструменты
 
-Реализовано через [mcp-go SDK](https://github.com/mark3labs/mcp-go) (MCP 2025-11-25). **282 инструмента** (121 read / 108 write / 53 delete). Каждый имеет аннотации `readOnlyHint`/`destructiveHint`/`idempotentHint`/`openWorldHint`. Описания tools — EN, заголовки `title` — RU. Результат — компактный JSON text + `structuredContent` (у крупных списков text — короткое превью `N items (total=…): первые id/title`, полные данные всегда в `structuredContent`; парсить программно нужно `structuredContent`) (structuredContent всегда JSON-объект, списки — конверт `{items, total}`; `outputSchema` объявлен у core-инструментов и у мутаций — `MutationResult` с `changed_fields`/`deleted`). Для экономии токенов `list_products`/`list_pages`/`list_blog_posts` по умолчанию отдают summary без тяжёлых полей (`summary: true` в конверте), полный объект — `include_full` / `include_content` / `include_body` или `get_*`. Мутации — best effort (InSales API нетранзакционен): после create/update рекомендуется verify-after-write через `get_*`.
+Реализовано через [mcp-go SDK](https://github.com/mark3labs/mcp-go) v1.7.0: **MCP 2026-07-28** (stateless, `server/discover`, `resultType`) и legacy-хендшейк **2025-11-25** для старых клиентов. **282 инструмента** (121 read / 108 write / 53 delete). Каждый имеет аннотации `readOnlyHint`/`destructiveHint`/`idempotentHint`/`openWorldHint`. Описания tools — EN, заголовки `title` — RU. Результат — компактный JSON text + `structuredContent` (у крупных списков text — короткое превью `N items (total=…): первые id/title`, полные данные всегда в `structuredContent` — парсить программно нужно его; `structuredContent` всегда JSON-объект, списки — конверт `{items, total}`; `outputSchema` объявлен у 32 из 49 core-инструментов и у всех мутаций — `MutationResult` с `changed_fields`/`deleted`). Для экономии токенов `list_products`/`list_pages`/`list_blog_posts` по умолчанию отдают summary без тяжёлых полей (`summary: true` в конверте), полный объект — `include_full` / `include_content` / `include_body` или `get_*`. Мутации — best effort (InSales API нетранзакционен): после create/update рекомендуется verify-after-write через `get_*`.
 
 По умолчанию `tools/list` возвращает **core surface** (49 tools: товары/заказы/клиенты/категории/коллекции/поля/пайплайны/экспорт + полный цикл блога + `create/update/delete_product`, `add_image`, `update_variant`, `create/update_order`, `add_order_line`; включая discovery meta-tools `search_insales_tools`/`call_insales_tool`/`store_info`). Полный каталог — `search_insales_tools` → `call_insales_tool` или `MCP_TOOLS_MODE=all`; в инструкциях подключения видно «показано X из N».
 

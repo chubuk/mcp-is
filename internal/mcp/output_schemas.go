@@ -26,6 +26,23 @@ type PagesPage struct {
 	Summary bool           `json:"summary,omitempty"`
 }
 
+// VariantsPage — конверт list_variants (типизированные варианты).
+type VariantsPage struct {
+	Items []insales.Variant `json:"items"`
+	Total int               `json:"total"`
+}
+
+// BlogsPage — конверт list_blogs (типизированные блоги).
+type BlogsPage struct {
+	Items []insales.Blog `json:"items"`
+	Total int            `json:"total"`
+}
+
+// objectItemsPageSchema — конверт {items:[объект], total} для list-инструментов,
+// чьи элементы приходят как []any (категории, коллекции, изображения, поля):
+// описывает форму ответа, не фиксируя чужие поля.
+var objectItemsPageSchema = json.RawMessage(`{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","additionalProperties":true}},"total":{"type":"integer"}},"required":["items","total"]}`)
+
 // BlogPostsPage — конверт list_blog_posts: summary=true означает, что body_html
 // не включён (полный текст — get_blog_post или include_body=true).
 type BlogPostsPage struct {

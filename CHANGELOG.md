@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-11-30 (MCP 2026-07-28, RFC 9728, курсорная пагинация, честные описания)
+
+### Добавлено
+- **MCP 2026-07-28 (stateless)**: апгрейд mcp-go **v0.56 → v1.7.0**. Клиенты получают ревизию через `server/discover` (`MCP-Protocol-Version` + `Mcp-Method` + `_meta`), `resultType` и прочие modern-поля поддерживаются SDK; legacy `initialize` продолжает работать и отдаёт 2025-11-25.
+- **OAuth 2.0 Protected Resource Metadata (RFC 9728)**: `GET /.well-known/oauth-protected-resource` и `/.well-known/oauth-protected-resource/mcp`; `401` несёт `WWW-Authenticate: Bearer realm="mcp-is", resource_metadata="<url>"`. Authorization Server не публикуется — аутентификация по API-ключу (private hosting).
+- **Курсорная пагинация `tools/list`** (`WithPaginationLimit(100)`): core (49) отдаётся одним ответом, `MCP_TOOLS_MODE=all` (282) — страницами с `nextCursor`.
+- **outputSchema** ещё для шести core-инструментов: `list_variants`, `list_blogs` (типизированные) и `list_categories`, `list_collections`, `list_images`, `list_product_fields` (общий конверт object-items). Покрытие core 26/49 → **32/49**.
+
+### Исправлено
+- **Описания больше не обещают несуществующие параметры**: 12 core-инструментов использовали общий шаблон «…Use page/per_page», причём у семи из них (`list_variants`, `list_images`, `list_blogs`, `list_product_fields`, `list_delivery_variants`, `list_payment_gateways`, `get_orders_count`) пагинации нет. Все переписаны по факту; `get_orders_count`/`get_products_count` теперь явно возвращают `{count}`.
+- Core `tools/list` остался в бюджете: 61 093 B (тест `TestCoreSurfaceTokenBudget`).
+
 ## [0.16.2] — 2026-11-30 (добиваем токены: превью вместо дубля, пагинация блога, сжатие схем)
 
 ### Исправлено

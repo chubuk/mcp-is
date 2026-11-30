@@ -176,12 +176,15 @@ func NewMCPServer(svc *service.Service, readOnly, autoPDN bool, serverCountry st
 
 	s := server.NewMCPServer(
 		"mcp-is",
-		"0.16.2",
+		"0.17.0",
 		server.WithToolCapabilities(true),
 		server.WithToolFilter(toolFilter(readOnly)),
 		server.WithRecovery(),
 		server.WithHooks(hooks),
 		server.WithOutputSchemaValidation(),
+		// F13: курсорная пагинация tools/list. При core (49) не срабатывает;
+		// для MCP_TOOLS_MODE=all (282) отдаёт страницы по 100 вместо одного ответа.
+		server.WithPaginationLimit(100),
 		server.WithInstructions(baseInstructions),
 	)
 
@@ -212,7 +215,9 @@ func (s *MCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	spoolPath, spoolCleanup := spliceImageBody(r)
 	defer spoolCleanup()
 
-	ctx := r.Context()
+	// F10: сообщаем SDK, какие ревизии мы поддерживаем — server/discover отдаёт
+	// их клиенту, а initialize продолжает работать для legacy-клиентов.
+	ctx := server.WithSupportedProtocolVersions(r.Context(), mcp.ValidProtocolVersions)
 
 	shopName, _ := ctx.Value(core.ShopNameKey).(string)
 	keyName, _ := ctx.Value(auth.KeyNameKey).(string)

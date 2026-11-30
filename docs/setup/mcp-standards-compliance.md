@@ -71,6 +71,18 @@ Applied from the DSH recheck (`09-recheck-0.16.1.md`):
 
 Still open by design: F10 (protocol 2026-07-28 / OAuth), F13 (cursor pagination — irrelevant at 49 tools), F14 (admin SmartCaptcha, outside the MCP server).
 
+## 2c. 0.17.0 — protocol 2026-07-28, RFC 9728, cursor pagination, descriptions
+
+| Area | Change | Evidence |
+|---|---|---|
+| F10 protocol | mcp-go v0.56 → **v1.7.0**: modern protocol **2026-07-28** is served via stateless `server/discover` (`MCP-Protocol-Version` + `Mcp-Method` + `_meta`), legacy `initialize` caps at 2025-11-25 for old clients; supported versions advertised through `server.WithSupportedProtocolVersions` | go.mod, internal/mcp/server.go (`ServeHTTP`), `TestE2E_ServerDiscoverStateless` |
+| F10 OAuth | RFC 9728 **protected resource metadata** served at `/.well-known/oauth-protected-resource` (+ `/mcp` variant); 401 challenge carries `resource_metadata="…"`. No Authorization Server by design (private hosting, API-key auth) | internal/mcp/resource_metadata.go, internal/auth/middleware.go, cmd/server/main.go |
+| F13 pagination | `server.WithPaginationLimit(100)` — cursor pagination for `tools/list`; no effect on core (49), applies to `MCP_TOOLS_MODE=all` (282) | internal/mcp/server.go |
+| F8 outputSchema | Added for `list_variants`, `list_blogs` (typed) and `list_categories`, `list_collections`, `list_images`, `list_product_fields` (shared object-items envelope): core **32/49** | internal/mcp/output_schemas.go, tools.go |
+| F11 descriptions | The 12 core tools that shared the template «List … from the InSales shop … Use page/per_page» were rewritten honestly — 7 of them promised pagination they do not have (`list_variants`, `list_images`, `list_blogs`, `list_product_fields`, `list_delivery_variants`, `list_payment_gateways`, `get_orders_count`); `get_orders_count`/`get_products_count` now say they return `{count}`. Core `tools/list` 61 093 B (0.16.2 — 61 089 B) despite six new schemas | internal/mcp/tools.go, `TestCoreSurfaceTokenBudget` |
+
+Remaining by design: OAuth Authorization Server (consent UI, client registration), and output schemas for tools whose payload is an untyped map (`get_seo`, `get_orders_count`, exports).
+
 ## 3. DEFER
 
 - **`hiddenToolError` "not_core" counts use `context.Background()`** (discovery.go:164-166) — «показано X из N» ignores session RO/caps, so numbers can overstate what tools/list shows; thread `ctx` through when convenient. Error stays actionable either way.

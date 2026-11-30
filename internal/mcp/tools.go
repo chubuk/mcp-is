@@ -260,7 +260,7 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === ЗАКАЗЫ ===
 	addTool(s, mcp.NewTool("list_orders",
-		mcp.WithDescription("List order from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список заказов с фильтрацией"),
+		mcp.WithDescription("List orders with pagination and status/date filters. total = orders in this response, not the catalog size (get_orders_count for that)."), mcp.WithToolTitle("Получить список заказов с фильтрацией"),
 		mcp.WithNumber("page", mcp.DefaultNumber(1)),
 		mcp.WithNumber("per_page", mcp.DefaultNumber(25)),
 		mcp.WithString("status", mcp.Description("Статус: open, closed, canceled")),
@@ -447,7 +447,7 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === КЛИЕНТЫ ===
 	addTool(s, mcp.NewTool("list_clients",
-		mcp.WithDescription("List client from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список клиентов с поиском"),
+		mcp.WithDescription("List clients, optionally filtered by q (name/email/phone). total = clients in this response, not the catalog size."), mcp.WithToolTitle("Получить список клиентов с поиском"),
 		mcp.WithNumber("page", mcp.DefaultNumber(1)),
 		mcp.WithNumber("per_page", mcp.DefaultNumber(25)),
 		mcp.WithString("q", mcp.Description("Поиск по имени/email/телефону")),
@@ -503,12 +503,13 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === КАТЕГОРИИ ===
 	addTool(s, mcp.NewTool("list_categories",
-		mcp.WithDescription("List category from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список категорий товаров"),
+		mcp.WithDescription("List product categories (flat list of tree nodes). total = categories in this response, not the catalog size."), mcp.WithToolTitle("Получить список категорий товаров"),
 		mcp.WithNumber("page", mcp.DefaultNumber(1)),
 		mcp.WithNumber("per_page", mcp.DefaultNumber(25)),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithRawOutputSchema(objectItemsPageSchema),
 	), listCategoriesHandler(svc))
 
 	addTool(s, mcp.NewTool("get_category",
@@ -549,12 +550,13 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === КОЛЛЕКЦИИ ===
 	addTool(s, mcp.NewTool("list_collections",
-		mcp.WithDescription("List collection from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список коллекций (умных подборок)"),
+		mcp.WithDescription("List collections (smart product groups). total = collections in this response, not the catalog size."), mcp.WithToolTitle("Получить список коллекций (умных подборок)"),
 		mcp.WithNumber("page", mcp.DefaultNumber(1)),
 		mcp.WithNumber("per_page", mcp.DefaultNumber(25)),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithRawOutputSchema(objectItemsPageSchema),
 	), listCollectionsHandler(svc))
 
 	addTool(s, mcp.NewTool("get_collection",
@@ -613,11 +615,12 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === ИЗОБРАЖЕНИЯ ===
 	addTool(s, mcp.NewTool("list_images",
-		mcp.WithDescription("List product image from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список изображений товара"),
+		mcp.WithDescription("List all images of one product. Requires product_id; no pagination."), mcp.WithToolTitle("Получить список изображений товара"),
 		mcp.WithString("product_id", mcp.Required(), mcp.Description("ID товара")),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithRawOutputSchema(objectItemsPageSchema),
 	), listImagesHandler(svc))
 
 	addTool(s, mcp.NewTool("add_image",
@@ -704,7 +707,7 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 	), getShopInfoHandler(svc))
 
 	addTool(s, mcp.NewTool("list_delivery_variants",
-		mcp.WithDescription("List delivery variant from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."),
+		mcp.WithDescription("List delivery variants (shipping methods) of the shop. No pagination."),
 		mcp.WithToolTitle("Способы доставки"),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
@@ -764,7 +767,7 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 	), genericDeleteHandler(svc.DeleteDeliveryVariant, "variant_id", "Способ доставки удалён"))
 
 	addTool(s, mcp.NewTool("list_payment_gateways",
-		mcp.WithDescription("List payment gateway from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."),
+		mcp.WithDescription("List payment gateways of the shop. No pagination."),
 		mcp.WithToolTitle("Способы оплаты"),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
@@ -925,11 +928,12 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === ВАРИАНТЫ ТОВАРОВ ===
 	addTool(s, mcp.NewTool("list_variants",
-		mcp.WithDescription("List product variant from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список вариантов товара (размеры, цвета)"),
+		mcp.WithDescription("List all variants (sizes/colors) of one product. Requires product_id; no pagination — every variant of the product is returned."), mcp.WithToolTitle("Получить список вариантов товара (размеры, цвета)"),
 		mcp.WithString("product_id", mcp.Required(), mcp.Description("ID товара")),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithOutputSchema[VariantsPage](),
 	), listVariantsHandler(svc))
 
 	addTool(s, mcp.NewTool("get_variant",
@@ -1146,10 +1150,11 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === БЛОГИ ===
 	addTool(s, mcp.NewTool("list_blogs",
-		mcp.WithDescription("List blog from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Получить список блогов магазина"),
+		mcp.WithDescription("List store blogs. Every blog of the shop is returned in one response (blogs are few)."), mcp.WithToolTitle("Получить список блогов магазина"),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithOutputSchema[BlogsPage](),
 	), listBlogsHandler(svc))
 
 	addTool(s, mcp.NewTool("get_blog",
@@ -1647,11 +1652,12 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 
 	// === PRODUCT FIELDS ===
 	addTool(s, mcp.NewTool("list_product_fields",
-		mcp.WithDescription("List product custom field from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."),
+		mcp.WithDescription("List product custom fields (id/handle/title/type). For values of a product use get_product or the product_field_values tools."),
 		mcp.WithToolTitle("Список полей товаров"),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithRawOutputSchema(objectItemsPageSchema),
 	), genericListHandler(svc, svc.ListProductFields))
 	addTool(s, mcp.NewTool("get_product_field",
 		mcp.WithDescription("Get a single product custom field by id or handle. Returns the full object as JSON text and structuredContent. Prefer this over list_* when the id is already known."),
@@ -2529,12 +2535,12 @@ func RegisterTools(s *server.MCPServer, svc *service.Service) {
 	), updateAccountHandler(svc))
 
 	// === COUNTS ===
-	addTool(s, mcp.NewTool("get_orders_count", mcp.WithDescription("List order from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Количество заказов"), mcp.WithString("fulfillment_status", mcp.Description("Статус выполнения")),
+	addTool(s, mcp.NewTool("get_orders_count", mcp.WithDescription("Count orders, optionally filtered by fulfilment_status/status/date. Returns {count} — use list_orders to fetch the orders themselves."), mcp.WithToolTitle("Количество заказов"), mcp.WithString("fulfillment_status", mcp.Description("Статус выполнения")),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),
 	), getOrdersCountHandler(svc))
-	addTool(s, mcp.NewTool("get_products_count", mcp.WithDescription("List product from the InSales shop. Returns JSON items (envelope with total/page/per_page; total is the number of items in this response, not the catalog size). Use page/per_page and filters to narrow results. IDs and handles are language-invariant."), mcp.WithToolTitle("Количество товаров"),
+	addTool(s, mcp.NewTool("get_products_count", mcp.WithDescription("Count products of the shop. Returns {count} — use list_products to fetch the products themselves."), mcp.WithToolTitle("Количество товаров"),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
 		mcp.WithOpenWorldHintAnnotation(false),

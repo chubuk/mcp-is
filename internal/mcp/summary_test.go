@@ -210,3 +210,33 @@ func TestListProducts_DefaultPerPage(t *testing.T) {
 		t.Errorf("default per_page = %d, want 10", out.PerPage)
 	}
 }
+
+// F8: новые outputSchema для типизированных list-* должны проходить runtime-валидацию
+// (WithOutputSchemaValidation включён) на реальных ответах service-слоя.
+func TestOutputSchemaListTools_Validate(t *testing.T) {
+	mock := newChainMock(t, func(rec recordedCall) string {
+		if strings.HasSuffix(rec.Path, ".json") && strings.Contains(rec.Path, "/products/") {
+			return `[{"id":10,"title":"v1","price":"100","sku":"s","quantity":1}]`
+		}
+		return `[{"id":1,"title":"item","handle":"h","created_at":"2026-01-01","updated_at":"2026-01-01"}]`
+	})
+	h := newChainHarness(t, mock)
+
+	cases := []struct {
+		name string
+		args map[string]any
+	}{
+		{"list_categories", map[string]any{}},
+		{"list_collections", map[string]any{}},
+		{"list_images", map[string]any{"product_id": "1"}},
+		{"list_variants", map[string]any{"product_id": "1"}},
+		{"list_blogs", map[string]any{}},
+		{"list_product_fields", map[string]any{}},
+	}
+	for _, tc := range cases {
+		res := callTool(t, h, context.Background(), tc.name, tc.args) // fails the test on IsError
+		if res.StructuredContent == nil {
+			t.Errorf("%s: structuredContent missing", tc.name)
+		}
+	}
+}

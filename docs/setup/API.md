@@ -853,7 +853,7 @@ Authorization: Bearer <AI_KEY>
 }
 ```
 
-Ответ (фактический; protocolVersion согласуется SDK — legacy handshake era ≤2025-11-25):
+Ответ (legacy-хендшейк: `initialize` не может вернуть 2026-07-28 — современные клиенты получают ревизию через `server/discover`, см. ниже):
 ```json
 {
   "jsonrpc": "2.0",
@@ -863,16 +863,39 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "0.16.2"
+      "version": "0.17.0"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }
 }
 ```
 
+### server/discover (MCP 2026-07-28, stateless)
+
+Без `initialize` и без сессии: каждый запрос несёт `MCP-Protocol-Version`, `Mcp-Method` и `_meta` (`io.modelcontextprotocol/protocolVersion`, `clientInfo`, `clientCapabilities`).
+
+```bash
+curl -X POST https://mcp-is.ru/mcp \
+  -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "MCP-Protocol-Version: 2026-07-28" \
+  -H "Mcp-Method: server/discover" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{
+        "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+        "io.modelcontextprotocol/clientInfo":{"name":"curl","version":"1"},
+        "io.modelcontextprotocol/clientCapabilities":{}}}}'
+```
+
+Ответ: `{supportedVersions:["2026-07-28","2025-11-25","2025-06-18","2025-03-26","2024-11-05"], capabilities, instructions}`.
+
+### OAuth 2.0 Protected Resource Metadata (RFC 9728)
+
+`GET /.well-known/oauth-protected-resource` и `GET /.well-known/oauth-protected-resource/mcp` возвращают `{resource, scopes_supported, bearer_methods_supported, resource_name, resource_documentation}`. Authorization Server намеренно не публикуется: аутентификация — API-ключ (private hosting). Ответ `401` ссылается на эти метаданные: `WWW-Authenticate: Bearer realm="mcp-is", resource_metadata="https://<domain>/.well-known/oauth-protected-resource/mcp"`.
+
 ### tools/list
 
-Получить список доступных инструментов.
+Получить список доступных инструментов. Ответ пагинируется курсором (`nextCursor`), если инструментов больше 100 — актуально только для `MCP_TOOLS_MODE=all` (282); core surface (49) приходит одним ответом.
 
 По умолчанию возвращается **core surface** (49 tools: products/orders/clients/categories/collections/product fields/pipelines/export + полный цикл блога (`list/get/create/update/delete_blog_posts`, `list/get/create/update_blog`) + `create/update/delete_product`, `add_image`, `update_variant`, `create/update_order`, `add_order_line` + `search_insales_tools`/`call_insales_tool`/`store_info`). Полный каталог (282) — через catalog meta-tools или env `MCP_TOOLS_MODE=all`; в инструкциях подключения видно «показано X из N», а прямой вызов скрытого тула отвечает подсказкой вызвать его через `call_insales_tool`. Инструменты denied-доменов (по capabilities-снимку) и запрещённые политикой ИИ-ключа в список не попадают. Результат каждого tool: **компактный** JSON text + `structuredContent`. Мелкие ответы (объекты, мутации, `get_*`) в text идут полным JSON; крупные списки — коротким превью (`N items (total=…): первые id/title`), полные данные всегда в `structuredContent` — **программно парсить нужно `structuredContent`**, а не text; `structuredContent` всегда JSON-**объект** (MCP-спека), списки — конверт `{items, total[, page, per_page]}`; у мутационных инструментов (`update_*`/`delete_*`/`add_*`/`decline_*`) объявлен `outputSchema` (runtime-валидация включена). Для экономии токенов `list_products`/`list_pages`/`list_blog_posts` по умолчанию возвращают summary (`summary: true`) без тяжёлых полей — полный объект по `include_full`/`include_content`/`include_body` или через `get_*`.
 

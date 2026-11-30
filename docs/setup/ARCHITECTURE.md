@@ -56,8 +56,9 @@
 ## Слои системы
 
 ### 1. Transport Layer
-- **Streamable HTTP** (mcp-go SDK) — основной транспорт для MCP
+- **Streamable HTTP** (mcp-go SDK v1.7.0) — MCP 2026-07-28 (`server/discover`, stateless) + legacy `initialize` (2025-11-25)
 - **SSE** — для legacy клиентов
+- **OAuth 2.0 Protected Resource Metadata** — `/.well-known/oauth-protected-resource` (RFC 9728); аутентификация по API-ключу
 - **CORS** — разрешённые кросс-доменные запросы
 
 ### 2. Auth Layer
@@ -148,7 +149,7 @@ Tool filtering (tools/list возвращает только read-команды
 
 ```bash
 # Установка
-sudo dpkg -i mcp-is_0.16.2_amd64.deb
+sudo dpkg -i mcp-is_0.17.0_amd64.deb
 sudo nano /etc/mcp-is/.env
 sudo systemctl start mcp-is
 ```
@@ -231,8 +232,8 @@ sudo systemctl start mcp-is
 
 | Тема | Статус | Условие |
 |------|--------|---------|
-| MCP 2026-07-28 (stateless, `server/discover`, `resultType`) | отложено | поддержка в mcp-go (сейчас v0.56 = legacy handshake) |
-| OAuth 2.1 + RFC 9728 | отложено | public multi-tenant / paid tiers |
+| MCP 2026-07-28 (stateless, `server/discover`, `resultType`) | **сделано (0.17.0)** | mcp-go v1.7.0; legacy `initialize` остаётся для старых клиентов |
+| OAuth 2.1 / RFC 9728 | **частично (0.17.0)** | публикуются protected-resource metadata и `resource_metadata` в 401; Authorization Server — отдельный продукт (нужен consent-экран, регистрация клиентов) |
 | Verb-family rename (`issue_read`) | **не планируется** | breaking; только с alias-политикой ≥12 мес |
 | Registry publish (`server.json` есть в корне) | файл готов | публикация через `mcp-publisher` по команде |
-| Blog/pages tools | работают с 0.13+ | `articles.json`/`pages.json` читаются; пагинация `list_blog_posts` — не подтверждена (0.16.0 отдаёт summary без `body_html`) |
+| Blog/pages tools | работают с 0.13+ | `articles.json`/`pages.json` читаются; `list_blog_posts` пагинируется локально (0.16.2), summary без `body_html` по умолчанию |

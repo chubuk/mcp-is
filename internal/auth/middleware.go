@@ -88,13 +88,25 @@ func RequestIDMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// resourceMetadataURL — RFC 9728-метаданные ресурса: подставляются в challenge,
+// чтобы клиент мог отличить «нужен токен» от «нужна регистрация».
+var resourceMetadataURL string
+
+// SetResourceMetadataURL включает ссылку на protected-resource-metadata
+// в WWW-Authenticate (устанавливается из main при старте).
+func SetResourceMetadataURL(u string) { resourceMetadataURL = u }
+
 // writeAuthError — JSON-ответ об ошибке аутентификации/авторизации.
 // 401 несёт WWW-Authenticate: HTTP-auth клиенты (и MCP-спека) ожидают
 // challenge, а http.Error давал text/plain без заголовка.
 func writeAuthError(w http.ResponseWriter, status int, body string) {
 	w.Header().Set("Content-Type", "application/json")
 	if status == http.StatusUnauthorized {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="mcp-is"`)
+		challenge := `Bearer realm="mcp-is"`
+		if resourceMetadataURL != "" {
+			challenge += `, resource_metadata="` + resourceMetadataURL + `"`
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
 	}
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(body))

@@ -266,6 +266,17 @@ func main() {
 	apiKeyMW := auth.APIKeyMiddleware(pool)
 	mux.Handle("/mcp", apiKeyMW(http.HandlerFunc(mcpServer.ServeHTTP)))
 
+	// OAuth 2.0 Protected Resource Metadata (RFC 9728): клиенты узнают, что
+	// эндпоинт существует и принимает Bearer в заголовке. Authorization Server
+	// не публикуем — аутентификация по API-ключу (private hosting).
+	mcpResourceURL := publicBaseURL(cfg) + "/mcp"
+	metaPath, metaHandler := mcpServer.ResourceMetadataHandler(mcpResourceURL)
+	mux.Handle(metaPath, metaHandler)
+	if metaPath != mcp.WellKnownResourceMetadataPath {
+		mux.Handle(mcp.WellKnownResourceMetadataPath, metaHandler)
+	}
+	auth.SetResourceMetadataURL("https://" + cfg.Domain + metaPath)
+
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -331,4 +342,13 @@ func getEnvDefault(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// publicBaseURL — внешняя схема+хост для ссылок (resource identifier в RFC 9728).
+// Локальная разработка идёт по http, прод — за nginx с https.
+func publicBaseURL(cfg *config.Config) string {
+	if cfg.Domain == "localhost" {
+		return "http://localhost:" + cfg.ServerPort
+	}
+	return "https://" + cfg.Domain
 }

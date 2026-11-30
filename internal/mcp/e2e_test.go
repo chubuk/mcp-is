@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -184,5 +186,65 @@ func TestE2E_StreamableHTTP(t *testing.T) {
 	}
 	if len(tools.Tools) != len(coreToolNames) {
 		t.Errorf("http core surface = %d, want %d", len(tools.Tools), len(coreToolNames))
+	}
+}
+
+// F10: stateless server/discover (protocol 2026-07-28) отдаёт поддерживаемые
+// ревизии и инструкции — без initialize и без сессии.
+func TestE2E_ServerDiscoverStateless(t *testing.T) {
+	srv := newE2EServer(t)
+	hs := httptest.NewServer(srv)
+	t.Cleanup(hs.Close)
+
+	body := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{`,
+		`"io.modelcontextprotocol/protocolVersion":"2026-07-28",`,
+		`"io.modelcontextprotocol/clientInfo":{"name":"discover-test","version":"1"},`,
+		`"io.modelcontextprotocol/clientCapabilities":{}}}}`,
+	}, "")
+	req, err := http.NewRequest(http.MethodPost, hs.URL+"/mcp", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("MCP-Protocol-Version", mcp.ProtocolVersion20260728)
+	req.Header.Set("Mcp-Method", "server/discover")
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(res.Body)
+		t.Fatalf("server/discover status = %d: %s", res.StatusCode, raw)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(raw), "2026-07-28") {
+		t.Errorf("discover response must advertise 2026-07-28: %s", raw)
+	}
+}
+
+// RFC 9728: метаданные ресурса отдаются по path-квалифицированному пути
+// и содержат resource identifier.
+func TestResourceMetadataHandler(t *testing.T) {
+	srv := newE2EServer(t)
+	path, h := srv.ResourceMetadataHandler("https://mcp-is.ru/mcp")
+	if path != "/.well-known/oauth-protected-resource/mcp" {
+		t.Errorf("metadata path = %q", path)
+	}
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, `"resource":"https://mcp-is.ru/mcp"`) {
+		t.Errorf("metadata must carry resource identifier: %s", body)
+	}
+	if !strings.Contains(body, `"bearer_methods_supported":["header"]`) {
+		t.Errorf("metadata must advertise bearer header: %s", body)
 	}
 }

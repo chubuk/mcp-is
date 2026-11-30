@@ -10,7 +10,7 @@ info:
     
     ## Формат ответов
     Все ответы в формате JSON.
-  version: 0.16.2
+  version: 0.17.0
   contact:
     name: MCP IS
     url: https://github.com/chubuk/mcp-is
@@ -1073,6 +1073,37 @@ paths:
       responses:
         '200':
           description: Список типов MCP-клиентов
+
+  /.well-known/oauth-protected-resource:
+    get:
+      summary: OAuth 2.0 Protected Resource Metadata (RFC 9728)
+      description: Метаданные ресурса для OAuth-клиентов. Authorization Server не публикуется — аутентификация по API-ключу.
+      tags: [MCP]
+      responses:
+        '200':
+          description: Метаданные ресурса
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resource: {type: string, example: 'https://mcp-is.ru/mcp'}
+                  scopes_supported: {type: array, items: {type: string}}
+                  bearer_methods_supported: {type: array, items: {type: string}}
+                  resource_name: {type: string}
+                  resource_documentation: {type: string}
+
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      summary: OAuth 2.0 Protected Resource Metadata (RFC 9728), path-qualified
+      tags: [MCP]
+      responses:
+        '200':
+          description: Метаданные ресурса
+          content:
+            application/json:
+              schema:
+                type: object
 
   /mcp:
     post:

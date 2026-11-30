@@ -190,3 +190,22 @@ func TestAuthErrorHeaders(t *testing.T) {
 		t.Errorf("403 must not carry WWW-Authenticate, got %q", h)
 	}
 }
+
+// 401 с RFC 9728 resource_metadata, когда он включён (F10).
+func TestAuthErrorHeaders_ResourceMetadata(t *testing.T) {
+	SetResourceMetadataURL("https://mcp-is.ru/.well-known/oauth-protected-resource/mcp")
+	t.Cleanup(func() { SetResourceMetadataURL("") })
+
+	mgr := NewJWTManager("test-secret", time.Hour)
+	h := JWTMiddleware(mgr)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", nil))
+
+	got := w.Header().Get("WWW-Authenticate")
+	if !strings.Contains(got, `resource_metadata="https://mcp-is.ru/.well-known/oauth-protected-resource/mcp"`) {
+		t.Errorf("WWW-Authenticate = %q, want resource_metadata", got)
+	}
+	if !strings.HasPrefix(got, "Bearer ") {
+		t.Errorf("challenge must stay Bearer: %q", got)
+	}
+}
