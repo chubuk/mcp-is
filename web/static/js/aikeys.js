@@ -110,8 +110,8 @@ const AIKeys = {
         if (cmdAllow) parts.push('разрешено ' + cmdAllow + ' команд');
         // eslint-disable-next-line no-unsanitized/property -- текст чипсов экранирован через esc()
         el.innerHTML = parts.length
-            ? parts.map(p => '<span style="background:#eee;border-radius:10px;padding:2px 8px;font-size:11px">' + esc(p) + '</span>').join(' ')
-            : '<span style="background:#e8f5e9;border-radius:10px;padding:2px 8px;font-size:11px">без ограничений</span>';
+            ? parts.map(p => '<span style="background:var(--border,#eee);border-radius:10px;padding:2px 8px;font-size:11px">' + esc(p) + '</span>').join(' ')
+            : '<span style="background:var(--success-bg,#e8f5e9);border-radius:10px;padding:2px 8px;font-size:11px">без ограничений</span>';
     },
 
     // Diff двух политик → список строк изменений.
@@ -209,7 +209,7 @@ const AIKeys = {
             const bodies = AIKeys.POL_CLASSES.map(([c, cRu]) => {
                 const rows = list.filter(t => t.class === c);
                 if (!rows.length) return '';
-                return `<div class="pol-class-title" style="font-size:11px;color:#707070;margin:6px 0 2px">${esc(cRu)}</div>` +
+                return `<div class="pol-class-title" style="font-size:11px;color:var(--muted,#707070);margin:6px 0 2px">${esc(cRu)}</div>` +
                     rows.map(t => {
                         const ov = pol.commands[t.name];
                         const sel = ov === true ? '1' : ov === false ? '0' : '';
@@ -224,13 +224,13 @@ const AIKeys = {
                     }).join('');
             }).join('');
             html += `
-                <details class="pol-group" data-group="${esc(g)}" style="border:1px solid #e0e0e0;border-radius:6px;margin-bottom:4px;padding:0 8px">
+                <details class="pol-group" data-group="${esc(g)}" style="border:1px solid var(--border,#e0e0e0);border-radius:6px;margin-bottom:4px;padding:0 8px">
                     <summary style="cursor:pointer;padding:6px 0;display:flex;align-items:center;flex-wrap:wrap">
                         <span style="font-weight:600;font-size:13px">${esc(gRu)}</span>
-                        <span style="margin-left:6px;font-size:11px;color:#707070">(${list.length})</span>
+                        <span style="margin-left:6px;font-size:11px;color:var(--muted,#707070)">(${list.length})</span>
                         <span onclick="event.stopPropagation()" style="margin-left:auto">${toggles}</span>
                     </summary>
-                    <div style="padding:0 0 8px 12px;border-top:1px solid #eee">${bodies}</div>
+                    <div style="padding:0 0 8px 12px;border-top:1px solid var(--border,#eee)">${bodies}</div>
                 </details>`;
         }
         return html + '</div>';
@@ -365,19 +365,19 @@ const AIKeys = {
             const mcpUrl = this.newMCPUrl || (location.origin + '/mcp');
             AIKeys._configAlias = alias;
             keyAlert = `
-                <div class="card" style="border:2px solid #27ae60">
-                    <div class="card__title" style="color:#27ae60">Ключ создан!</div>
+                <div class="card" style="border:2px solid var(--success,#27ae60)">
+                    <div class="card__title" style="color:var(--success,#27ae60)">Ключ создан!</div>
                     <div class="card__desc">Скопируйте данные СЕЙЧАС. Ключ больше не будет отображаться. Потеряли — перевыпустите в редакторе ключа.</div>
                     <div style="margin-bottom:12px">
-                        <label style="font-weight:600;font-size:13px;color:#555">🔑 API Key</label>
+                        <label style="font-weight:600;font-size:13px;color:var(--muted,#555)">🔑 API Key</label>
                         <div class="key-display">${esc(keyToShow)}</div>
                     </div>
                     <div style="margin-bottom:12px">
-                        <label style="font-weight:600;font-size:13px;color:#555">🌐 MCP Server URL</label>
+                        <label style="font-weight:600;font-size:13px;color:var(--muted,#555)">🌐 MCP Server URL</label>
                         <div class="key-display">${esc(mcpUrl)}</div>
                     </div>
                     <div style="margin-bottom:12px">
-                        <label style="font-weight:600;font-size:13px;color:#555">📛 Имя соединения (алиас)</label>
+                        <label style="font-weight:600;font-size:13px;color:var(--muted,#555)">📛 Имя соединения (алиас)</label>
                         <div class="key-display">${esc(alias)}</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
@@ -394,8 +394,8 @@ const AIKeys = {
                             </select>
                         </div>
                         <div id="mcp-config-output" style="display:none">
-                            <p id="mcp-file-hint" style="color:#707070;font-size:13px;margin-bottom:8px"></p>
-                            <pre style="background:#f8f9fa;padding:12px;border-radius:6px;font-size:12px;overflow-x:auto;white-space:pre-wrap"><code id="mcp-config-code"></code></pre>
+                            <p id="mcp-file-hint" style="color:var(--muted,#707070);font-size:13px;margin-bottom:8px"></p>
+                            <pre style="background:var(--surface-2,#f8f9fa);padding:12px;border-radius:6px;font-size:12px;overflow-x:auto;white-space:pre-wrap"><code id="mcp-config-code"></code></pre>
                             <div style="display:flex;gap:8px;margin-top:8px">
                                 <button class="btn btn--ghost btn--sm" onclick="AIKeys.copyMCPConfig()">📋 Копировать</button>
                                 <button class="btn btn--ghost btn--sm" id="mcp-download-btn" style="display:none" onclick="AIKeys.downloadMCPConfig()">💾 Скачать файл</button>
@@ -420,11 +420,11 @@ const AIKeys = {
         } else {
             keys.forEach(k => {
                 const pdnBtn = k.pdn_enabled
-                    ? '<button class="btn btn--ghost btn--sm" style="color:#27ae60;border-color:#27ae60" onclick="AIKeys.togglePDN(\'' + k.id + '\', false)">✅ ПДн</button>'
+                    ? '<button class="btn btn--ghost btn--sm" style="color:var(--success,#27ae60);border-color:var(--success,#27ae60)" onclick="AIKeys.togglePDN(\'' + k.id + '\', false)">✅ ПДн</button>'
                     : '<button class="btn btn--ghost btn--sm" onclick="AIKeys.togglePDN(\'' + k.id + '\', true)">☐ ПДн</button>';
                 const shopCell = k.shop_id
-                    ? `${esc(k.shop_name || k.shop_id)}<br><code style="font-size:11px;color:#707070">${esc(k.connection_name || '')}</code>`
-                    : '<span style="color:#c0392b;font-weight:600">не привязан</span>';
+                    ? `${esc(k.shop_name || k.shop_id)}<br><code style="font-size:11px;color:var(--muted,#707070)">${esc(k.connection_name || '')}</code>`
+                    : '<span style="color:var(--danger,#c0392b);font-weight:600">не привязан</span>';
                 rows += `
                     <tr>
                         <td data-label="Название">${esc(k.name || 'Без названия')}</td>
@@ -525,7 +525,7 @@ const AIKeys = {
                             <div id="edit-aikey-pol-editor"></div>
                         </div>
                         <div style="margin-bottom:12px">
-                            <label style="font-weight:600;font-size:13px;color:#555">🌐 MCP Server URL</label>
+                            <label style="font-weight:600;font-size:13px;color:var(--muted,#555)">🌐 MCP Server URL</label>
                             <div style="display:flex;gap:4px;align-items:center">
                                 <div class="key-display" id="edit-mcp-url" style="flex:1;margin-bottom:0"></div>
                                 <button type="button" class="btn btn--secondary btn--sm" onclick="AIKeys.copyEditMCPUrl()">📋</button>

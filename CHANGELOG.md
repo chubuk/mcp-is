@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-01 (главная = content/pages/index.md, страницы ошибок, гигиена контента)
+
+### Добавлено
+- **Главная сайта из контента** (pagetree v0.6.0): `GET /` рендерит `content/pages/index.md` через page-шаблон темы; canonical/og:url/JSON-LD = `/`; «Главная» — первый пункт меню (сам `index.md` из навигации исключён); все формы `/pages/index*` → `301 /`.
+- **Страницы ошибок из контента**: 404/500 — `content/pages/404.md`/`500.md` (`noindex`, status = код, fallback на встроенные страницы темы); 502/504 — статические `errors/*.html` в nginx-образе (приложение лежит → не дефолтная страница nginx).
+- `GET /` в nginx: `location = /` → app + `error_page 404 502 504 = @spa_root` — нет `index.md` или app недоступен → SPA-shell (сайт не «умирает»).
+
+### Изменено
+- Системные страницы (`index.md`, `<NNN>.md`) скрыты из меню и листингов, но остаются редактируемыми в админ-дереве.
+- Гигиена: `.dockerignore`/`.gitattributes`/`.gitignore` + `rm -rf`-guard в `build-deb.sh` для `content/`, `data/`, `tmp/`, `web/node_modules/` (контент и runtime-данные не попадают в git/.deb/образ).
+
+
+## [0.18.0] — 2026-12-01 (дизайн-система: токены, светлая/тёмная тема, единый shell)
+
+### Добавлено
+- **Дизайн-система на токенах**: единый источник `tokens.css` (`:root` + `prefers-color-scheme: dark`) для сайта и админки. Светлая «студийная» тема, автоматическая тёмная.
+- **Единый shell-каркас** (`shell.css`): общий header/nav для pagetree-админки и mcp-is SPA.
+- **Тема pagetree** (v0.5.0): файловые шаблоны `content/theme/`, редактор «Дизайн», `GET /theme/assets/` с `ETag` + `revalidate`, запись темы — только super_admin.
+
+### Изменено
+- `style.css` переведён на токены (fallback `var(--t, #hex)`), убраны дублирующие shell-стили и хардкод-цвета; инлайн-цвета в JS/HTML → токены.
+- Доступность: `aria-live` в toast, `aria-current` в навигации, `aria-expanded` у гамбургера, skip-link, `:focus-visible`, touch-target ≥44px, `prefers-reduced-motion`.
+- nginx: `location ^~ /theme/` (иначе `.css` перехватывался статик-regex).
+
 ## [0.17.0] — 2026-11-30 (MCP 2026-07-28, RFC 9728, курсорная пагинация, честные описания)
 
 ### Добавлено

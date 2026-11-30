@@ -236,6 +236,7 @@ func main() {
 		Root:      ptContentDir,
 		DataDir:   ptDataDir,
 		SiteURL:   ptSiteURL,
+		SiteName:  getEnvDefault("PAGETREE_SITE_NAME", "MCP IS"),
 		Renderer:  ptRenderer,
 		Log:       slog.Default(),
 		MasterKey: ptMasterKey,
@@ -245,6 +246,7 @@ func main() {
 		slog.Warn("pagetree init failed (content features disabled)", "error", ptErr)
 	} else {
 		// Public — no auth
+		mux.Handle("GET /{$}", ptEngine.HomeHandler())
 		mux.Handle("GET /pages/", ptEngine.PageHandler())
 		mux.Handle("GET /news/", ptEngine.NewsHandler())
 		mux.Handle("GET /media/", ptEngine.MediaHandler())
@@ -252,6 +254,9 @@ func main() {
 		// Admin — JWT + role; StripPrefix обязателен: inner mux регистрирует «голые» /list, /page
 		mux.Handle("/api/admin/content/", jwtMW(adminMW(http.StripPrefix("/api/admin/content", ptEngine.ContentAPI()))))
 		mux.Handle("/api/admin/content/keys/", jwtMW(adminMW(http.StripPrefix("/api/admin/content/keys", ptEngine.KeysAPI()))))
+		// Theme: static assets public; editing super_admin ONLY (templates = trusted HTML)
+		mux.Handle("GET /theme/assets/", ptEngine.ThemeHandler())
+		mux.Handle("/api/admin/theme/", jwtMW(superAdminMW(http.StripPrefix("/api/admin/theme", ptEngine.ThemeAPI()))))
 		// Agent API — Bearer ptk_* (module-owned auth); StripPrefix как у contentAPI,
 		// иначе inner mux («голые» /pages, /menu) не матчится → 404.
 		mux.Handle("/api/agent/v1/", http.StripPrefix("/api/agent/v1", ptEngine.AgentAPI()))

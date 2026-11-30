@@ -1,2 +1,4 @@
 # local only
 docs/dev export-ignore
+# runtime content — exclude from git archive
+content/ export-ignore

@@ -18,12 +18,12 @@ const Admin = {
             rows = '<tr><td colspan="6" class="empty">Пользователи не найдены</td></tr>';
         } else {
             users.forEach(u => {
-                const roleBadge = u.role === 'super_admin' ? '<span style="color:#e74c3c;font-weight:600">Super Admin</span>'
-                    : u.role === 'admin' ? '<span style="color:#f39c12;font-weight:600">Admin</span>'
+                const roleBadge = u.role === 'super_admin' ? '<span style="color:var(--danger,#e74c3c);font-weight:600">Super Admin</span>'
+                    : u.role === 'admin' ? '<span style="color:var(--warning,#f39c12);font-weight:600">Admin</span>'
                     : 'User';
                 const statusBadge = u.is_active
-                    ? '<span style="color:#27ae60">Активен</span>'
-                    : '<span style="color:#e74c3c">Заблокирован</span>';
+                    ? '<span style="color:var(--success,#27ae60)">Активен</span>'
+                    : '<span style="color:var(--danger,#e74c3c)">Заблокирован</span>';
 
                 rows += `
                     <tr>
@@ -167,9 +167,9 @@ const Admin = {
                     <button class="btn btn--ghost btn--sm" onclick="Admin.unblockUser('${esc(u.id)}')">🔓 Разблокировать</button>`;
             }
         } else if (isMe) {
-            actions = '<span style="color:#707070;font-size:13px">Вы не можете изменить свой профиль через админку</span>';
+            actions = '<span style="color:var(--muted,#707070);font-size:13px">Вы не можете изменить свой профиль через админку</span>';
         } else {
-            actions = '<span style="color:#707070;font-size:13px">Super Admin защищён от изменений</span>';
+            actions = '<span style="color:var(--muted,#707070);font-size:13px">Super Admin защищён от изменений</span>';
         }
 
         return `
@@ -374,7 +374,7 @@ const Admin = {
                 <div class="form-group">
                     <label>Стоимость подписки, ₽/мес (0 = бесплатно)</label>
                     <input type="number" id="srv-billing-monthly" value="${esc(s.billing_monthly != null ? s.billing_monthly : 0)}" min="0" ${!isSuperAdmin ? 'disabled' : ''}>
-                    <small style="color:#707070">Синхронизируйте с полем «Стоимость» в карточке приложения InSales. Меняет тариф для новых списаний — уже созданный RecurringApplicationCharge не пересоздаётся.</small>
+                    <small style="color:var(--muted,#707070)">Синхронизируйте с полем «Стоимость» в карточке приложения InSales. Меняет тариф для новых списаний — уже созданный RecurringApplicationCharge не пересоздаётся.</small>
                 </div>
                 ${isSuperAdmin ? '<button class="btn btn--primary" onclick="Admin.saveServer()">💾 Сохранить</button>' : ''}
             </div>
@@ -387,7 +387,7 @@ const Admin = {
                     <tr><td><strong>Тип</strong></td><td>${esc(s.cert_issuer || 'Self-signed')}</td></tr>
                     <tr><td><strong>Домен</strong></td><td>${esc(s.domain || 'localhost')}</td></tr>
                     <tr><td><strong>Истекает</strong></td><td>${s.cert_expires_at ? new Date(s.cert_expires_at).toLocaleDateString('ru-RU') : '—'}</td></tr>
-                    ${s.last_renew_error ? `<tr><td><strong>Ошибка</strong></td><td style="color:#e74c3c">${esc(s.last_renew_error.substring(0, 100))}</td></tr>` : ''}
+                    ${s.last_renew_error ? `<tr><td><strong>Ошибка</strong></td><td style="color:var(--danger,#e74c3c)">${esc(s.last_renew_error.substring(0, 100))}</td></tr>` : ''}
                     ${s.retry_count > 0 ? `<tr><td><strong>Попыток</strong></td><td>${s.retry_count} / 10</td></tr>` : ''}
                 </table>
                 </div>
@@ -416,13 +416,13 @@ const Admin = {
             el.innerHTML = `
                 <div class="alert alert--info">SMTP не настроен. Письма не отправляются.</div>
                 <table class="table">
-                    <tr><td><strong>Статус</strong></td><td style="color:#b85c15">Выключен</td></tr>
+                    <tr><td><strong>Статус</strong></td><td style="color:var(--warning,#b85c15)">Выключен</td></tr>
                 </table>`;
         } else {
             el.innerHTML = `
                 <div class="alert alert--success">SMTP настроен и работает</div>
                 <table class="table">
-                    <tr><td><strong>Статус</strong></td><td style="color:#27ae60">Активен</td></tr>
+                    <tr><td><strong>Статус</strong></td><td style="color:var(--success,#27ae60)">Активен</td></tr>
                     <tr><td><strong>Сервер</strong></td><td>${esc(s.host)}:${esc(s.port)}</td></tr>
                     <tr><td><strong>Отправитель</strong></td><td>${esc(s.from)}</td></tr>
                 </table>
@@ -530,7 +530,7 @@ const Admin = {
                         <td data-label="Данные">${esc((e.data_types || []).join(', '))}</td>
                         <td data-label="Юрисдикция">${esc(e.jurisdiction || '—')}</td>
                         <td data-label="LLM">${esc(e.llm_provider || '—')}</td>
-                        <td data-label="Маска">${e.masked ? '<span style="color:#27ae60">Да</span>' : 'Нет'}</td>
+                        <td data-label="Маска">${e.masked ? '<span style="color:var(--success,#27ae60)">Да</span>' : 'Нет'}</td>
                     </tr>`;
             });
         } else {
@@ -552,36 +552,36 @@ const Admin = {
                 </div>
                 <div class="card">
                     <div class="card__title">Замаскировано</div>
-                    <div style="font-size:32px;font-weight:700;color:#27ae60">${stats.masked_today || 0}</div>
+                    <div style="font-size:32px;font-weight:700;color:var(--success,#27ae60)">${stats.masked_today || 0}</div>
                 </div>
             </div>
 
             <div class="card">
                 <div class="card__title">🛡️ АвтоПДн — Юрисдикция и автоматическая защита</div>
-                <p style="color:#707070;font-size:13px;margin-bottom:12px">Система автоматически включает защиту ПДн если магазин в юрисдикции РФ, а LLM-провайдер иностранный (152-ФЗ).</p>
+                <p style="color:var(--muted,#707070);font-size:13px;margin-bottom:12px">Система автоматически включает защиту ПДн если магазин в юрисдикции РФ, а LLM-провайдер иностранный (152-ФЗ).</p>
                 <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">
                     <div class="card" style="flex:1;min-width:120px;text-align:center">
                         <div style="font-size:24px">🇷🇺</div>
                         <div style="font-size:20px;font-weight:700">${juris.jurisdictions ? (juris.jurisdictions.RU || 0) : 0}</div>
-                        <div style="font-size:12px;color:#707070">Россия</div>
+                        <div style="font-size:12px;color:var(--muted,#707070)">Россия</div>
                     </div>
                     <div class="card" style="flex:1;min-width:120px;text-align:center">
                         <div style="font-size:24px">🇰🇿</div>
                         <div style="font-size:20px;font-weight:700">${juris.jurisdictions ? (juris.jurisdictions.KZ || 0) : 0}</div>
-                        <div style="font-size:12px;color:#707070">Казахстан</div>
+                        <div style="font-size:12px;color:var(--muted,#707070)">Казахстан</div>
                     </div>
                     <div class="card" style="flex:1;min-width:120px;text-align:center">
                         <div style="font-size:24px">🇧🇾</div>
                         <div style="font-size:20px;font-weight:700">${juris.jurisdictions ? (juris.jurisdictions.BY || 0) : 0}</div>
-                        <div style="font-size:12px;color:#707070">Беларусь</div>
+                        <div style="font-size:12px;color:var(--muted,#707070)">Беларусь</div>
                     </div>
                     <div class="card" style="flex:1;min-width:120px;text-align:center">
                         <div style="font-size:24px">🌍</div>
                         <div style="font-size:20px;font-weight:700">${juris.jurisdictions ? (juris.jurisdictions.INTL || 0) : 0}</div>
-                        <div style="font-size:12px;color:#707070">Международные</div>
+                        <div style="font-size:12px;color:var(--muted,#707070)">Международные</div>
                     </div>
                 </div>
-                <div style="display:flex;gap:16px;font-size:13px;color:#555">
+                <div style="display:flex;gap:16px;font-size:13px;color:var(--muted,#555)">
                     <span>🛡️ АвтоПДн: <strong>${juris.auto_protected || 0}</strong> запросов</span>
                     <span>✋ Ручная: <strong>${juris.manual_protected || 0}</strong> запросов</span>
                 </div>
@@ -684,7 +684,7 @@ const Admin = {
         // Stats
         const lastBackup = status.last_backup;
         const lastBackupTime = lastBackup ? new Date(lastBackup.timestamp).toLocaleString('ru-RU') : 'Нет данных';
-        const lastBackupStatus = lastBackup ? (lastBackup.status === 'ok' ? '<span style="color:#27ae60">OK</span>' : '<span style="color:#e74c3c">Ошибка</span>') : '—';
+        const lastBackupStatus = lastBackup ? (lastBackup.status === 'ok' ? '<span style="color:var(--success,#27ae60)">OK</span>' : '<span style="color:var(--danger,#e74c3c)">Ошибка</span>') : '—';
         const totalBackups = status.total_backups || 0;
         const load = status.load_5m ? status.load_5m.toFixed(2) : '0.00';
 
@@ -694,7 +694,7 @@ const Admin = {
             logRows = '<tr><td colspan="6" class="empty">Нет записей</td></tr>';
         } else {
             log.entries.forEach(e => {
-                const statusClass = e.status === 'ok' ? 'color:#27ae60' : e.status === 'error' ? 'color:#e74c3c' : 'color:#f39c12';
+                const statusClass = e.status === 'ok' ? 'color:var(--success,#27ae60)' : e.status === 'error' ? 'color:var(--danger,#e74c3c)' : 'color:var(--warning,#f39c12)';
                 const size = e.size_bytes ? (e.size_bytes / 1024 / 1024).toFixed(1) + ' MB' : '—';
                 const time = new Date(e.timestamp).toLocaleString('ru-RU');
                 logRows += `
@@ -716,7 +716,7 @@ const Admin = {
             incidentRows = '<tr><td colspan="5" class="empty">Нет инцидентов</td></tr>';
         } else {
             incidents.incidents.forEach(i => {
-                const sevClass = i.severity === 'critical' ? 'color:#e74c3c' : i.severity === 'warning' ? 'color:#f39c12' : 'color:#3498db';
+                const sevClass = i.severity === 'critical' ? 'color:var(--danger,#e74c3c)' : i.severity === 'warning' ? 'color:var(--warning,#f39c12)' : 'color:var(--info,#3498db)';
                 const time = new Date(i.timestamp).toLocaleString('ru-RU');
                 incidentRows += `
                     <tr>
@@ -760,7 +760,7 @@ const Admin = {
 
             <details class="card" style="margin-top:24px">
                 <summary style="cursor:pointer;font-weight:600;padding:16px">❓ Как это работает</summary>
-                <div style="padding:0 16px 16px;color:#555;line-height:1.7">
+                <div style="padding:0 16px 16px;color:var(--muted,#555);line-height:1.7">
                     <p><strong>Бэкап</strong> — снэпшот PostgreSQL (pg_basebackup или pg_dump) в файлы на диске сервера. Каждый файл снабжён контрольной суммой <code>.sha256</code>.</p>
                     <p><strong>Проверить</strong> — целостность архива (gzip/tar/контрольная сумма) без каких-либо изменений в базе.</p>
                     <p><strong>Восстановить</strong> — заменяет ТЕКУЩУЮ базу данных содержимым выбранного файла. Перед восстановлением автоматически создаётся страховочный дамп текущей базы (<code>pre_restore_*.sql.gz</code>): если что-то пойдёт не так, система откатится к нему. Примерное время простоя — 2–5 минут: сайт и MCP-сервер будут недоступны.</p>
@@ -781,10 +781,10 @@ const Admin = {
                             <td data-label="Дата">${new Date(f.mod_time).toLocaleString('ru-RU')}</td>
                             <td data-label="Тип">${f.kind === 'tar' ? 'снэпшот' : 'SQL-дамп'}</td>
                             <td data-label="Размер">${(f.size_bytes / 1024 / 1024).toFixed(1)} MB</td>
-                            <td data-label="Контрольная сумма">${f.has_sha256 ? '<span style="color:#27ae60">✓ есть</span>' : '<span style="color:#999">—</span>'}</td>
+                            <td data-label="Контрольная сумма">${f.has_sha256 ? '<span style="color:var(--success,#27ae60)">✓ есть</span>' : '<span style="color:var(--muted,#999)">—</span>'}</td>
                             <td data-label="">
                                 <button class="btn btn--ghost btn--sm" onclick="Admin.verifyBackupFile('${esc(f.name)}')">🔍 Проверить</button>
-                                ${Admin.RESTORE_UI_ENABLED ? `<button class="btn btn--ghost btn--sm" style="color:#e74c3c" onclick="Admin.confirmRestore('${esc(f.name)}')">⚠️ Восстановить</button>` : ''}
+                                ${Admin.RESTORE_UI_ENABLED ? `<button class="btn btn--ghost btn--sm" style="color:var(--danger,#e74c3c)" onclick="Admin.confirmRestore('${esc(f.name)}')">⚠️ Восстановить</button>` : ''}
                                 <button class="btn btn--ghost btn--sm" onclick="Admin.copyRestoreCommand('${esc(f.name)}')">📋 Копировать команду</button>
                             </td>
                         </tr>`).join('')}
@@ -948,7 +948,7 @@ const Admin = {
                 Сайт и MCP-сервер будут недоступны 2–5 минут.<br>
                 Перед восстановлением автоматически будет создан страховочный дамп текущей базы.
                 <div style="margin-top:12px;display:flex;gap:8px">
-                    <button class="btn btn--primary" style="background:#e74c3c" onclick="Admin.doRestore(${esc(JSON.stringify(name))})">ВОССТАНОВИТЬ</button>
+                    <button class="btn btn--primary" style="background:var(--danger,#e74c3c)" onclick="Admin.doRestore(${esc(JSON.stringify(name))})">ВОССТАНОВИТЬ</button>
                     <button class="btn btn--ghost" onclick="Admin.renderBackup()">Отмена</button>
                 </div>
             </div>`;

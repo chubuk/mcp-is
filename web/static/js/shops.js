@@ -16,17 +16,17 @@ const Shops = {
         } else {
             shops.forEach(s => {
                 const roBadge = s.is_read_only
-                    ? '<span style="color:#b85c15;font-weight:600">Только чтение</span>'
+                    ? '<span style="color:var(--warning,#b85c15);font-weight:600">Только чтение</span>'
                     : s.is_delete_denied
-                        ? '<span style="color:#b85c15;font-weight:600">Без удаления</span>'
-                        : '<span style="color:#27ae60">Чтение/Запись</span>';
+                        ? '<span style="color:var(--warning,#b85c15);font-weight:600">Без удаления</span>'
+                        : '<span style="color:var(--success,#27ae60)">Чтение/Запись</span>';
                 const pdnBadge = s.pdn_enabled
-                    ? '<span style="color:#27ae60;font-weight:600">ПДн ✅</span>'
-                    : '<span style="color:#707070">ПДн —</span>';
-                const jurBadge = isAdmin && s.jurisdiction ? `<br><small style="color:#707070">Юрисдикция: ${esc(s.jurisdiction)}</small>` : '';
+                    ? '<span style="color:var(--success,#27ae60);font-weight:600">ПДн ✅</span>'
+                    : '<span style="color:var(--muted,#707070)">ПДн —</span>';
+                const jurBadge = isAdmin && s.jurisdiction ? `<br><small style="color:var(--muted,#707070)">Юрисдикция: ${esc(s.jurisdiction)}</small>` : '';
                 rows += `
                     <tr>
-                        <td data-label="Магазин"><strong>${esc(s.name || 'Без названия')}</strong><br><small style="color:#707070">${esc(s.shop_url)}</small>${jurBadge}</td>
+                        <td data-label="Магазин"><strong>${esc(s.name || 'Без названия')}</strong><br><small style="color:var(--muted,#707070)">${esc(s.shop_url)}</small>${jurBadge}</td>
                         <td data-label="API Key"><code>${esc(s.api_key_id.substring(0, 12))}...</code></td>
                         <td data-label="По умолчанию">${s.is_default ? 'Да' : 'Нет'}</td>
                         <td data-label="Режим">${roBadge}<br>${pdnBadge}</td>
@@ -62,9 +62,9 @@ const Shops = {
                             <textarea id="shop-paste" rows="10" style="width:100%;min-height:180px;font-family:monospace;font-size:13px;padding:8px;cursor:text"
                                 placeholder="Вставьте данные ключа из InSales:&#10;&#10;Название ключа&#10;Идентификатор&#10;c06a4060214a31ad...&#10;Пароль&#10;802a7fc14bafd094...&#10;Пример URL&#10;https://...@myshop.myinsales.ru/..."></textarea>
                             <div id="paste-status"></div>
-                            <small style="color:#707070">Скопируйте ключ в InSales и вставьте сюда — поля заполнятся автоматически</small>
+                            <small style="color:var(--muted,#707070)">Скопируйте ключ в InSales и вставьте сюда — поля заполнятся автоматически</small>
                         </div>
-                        <hr style="border:none;border-top:1px solid #eee;margin:12px 0">
+                        <hr style="border:none;border-top:1px solid var(--border,#eee);margin:12px 0">
                         <div class="form-group">
                             <label>Название магазина *</label>
                             <input type="text" id="shop-name" placeholder="Моя Аптека" required>
@@ -130,7 +130,7 @@ const Shops = {
                             <input type="text" id="edit-shop-apikey" required>
                         </div>
                         <div class="form-group">
-                            <label>Пароль ключа <small style="color:#1a7f37" id="edit-shop-apipass-hint"></small></label>
+                            <label>Пароль ключа <small style="color:var(--success,#1a7f37)" id="edit-shop-apipass-hint"></small></label>
                             <input type="password" id="edit-shop-apipass" data-has-pass="0">
                         </div>
                         <div class="form-group">

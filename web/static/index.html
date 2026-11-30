@@ -6,17 +6,20 @@
     <title>MCP IS</title>
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/theme/assets/css/tokens.css">
+    <link rel="stylesheet" href="/theme/assets/css/shell.css">
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/vendor/quill/quill.snow.css">
 </head>
 <body>
-    <div id="impersonate-banner" style="display:none;background:#f39c12;color:#fff;padding:6px 16px;text-align:center;font-size:13px">
+    <a href="#app" class="skip-link">К основному содержимому</a>
+    <div id="impersonate-banner" class="banner--warn" style="display:none">
         <span id="impersonate-text"></span>
-        <button type="button" class="btn btn--sm" style="margin-left:12px;background:#b85c15;color:#fff;border:none;padding:4px 12px;border-radius:4px;cursor:pointer" onclick="App.stopImpersonate()">Выйти из аккаунта</button>
+        <button type="button" class="btn btn--sm banner__action" onclick="App.stopImpersonate()">Выйти из аккаунта</button>
     </div>
     <header class="header" id="header" style="display:none">
         <div class="header__logo">MCP IS</div>
-        <button type="button" class="header__toggle" id="nav-toggle" onclick="App.toggleNav()">☰</button>
+        <button type="button" class="header__toggle" id="nav-toggle" aria-label="Меню" aria-controls="nav" aria-expanded="false" onclick="App.toggleNav()">☰</button>
         <nav class="header__nav" id="nav">
             <a href="/dashboard" class="nav-link" data-page="dashboard">Панель</a>
             <a href="/shops" class="nav-link" data-page="shops">Магазины</a>
@@ -42,7 +45,7 @@
     </main>
 
     <footer class="footer">
-        <p>MCP IS v0.17.0</p>
+        <p>MCP IS v0.19.0</p>
     </footer>
 
     <script src="/vendor/quill/quill.min.js"></script>

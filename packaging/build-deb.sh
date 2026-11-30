@@ -2,7 +2,7 @@
 set -e
 
 # Single source of truth: internal/mcp/server.go version + CHANGELOG.md
-VERSION="${VERSION:-0.17.0}"
+VERSION="${VERSION:-0.19.0}"
 ARCH="amd64"
 PKG_NAME="mcp-is_${VERSION}_${ARCH}"
 BUILD_DIR="packaging/${PKG_NAME}"
@@ -40,6 +40,11 @@ cp -r "${PROJECT_DIR}/internal" "${BUILD_DIR}/opt/mcp-is/"
 cp -r "${PROJECT_DIR}/cmd" "${BUILD_DIR}/opt/mcp-is/"
 cp -r "${PROJECT_DIR}/web" "${BUILD_DIR}/opt/mcp-is/"
 cp -r "${PROJECT_DIR}/scripts" "${BUILD_DIR}/opt/mcp-is/"
+# never ship runtime content/data/tmp or node_modules bloat
+rm -rf "${BUILD_DIR}/opt/mcp-is/web/node_modules" \
+       "${BUILD_DIR}/opt/mcp-is/content" \
+       "${BUILD_DIR}/opt/mcp-is/data" \
+       "${BUILD_DIR}/opt/mcp-is/tmp"
 # never ship local rollback backups
 find "${BUILD_DIR}" -name '*.bak-*' -delete
 cp "${PROJECT_DIR}/packaging/update.sh" "${BUILD_DIR}/opt/mcp-is/" 2>/dev/null || true

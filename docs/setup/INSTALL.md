@@ -374,7 +374,7 @@ chown -R 1001:1001 /opt/mcp-is/backups   # appuser контейнера app
 - `.env`, `.git`, `.sql`, `.log` — заблокированы (403)
 - `/metrics` — заблокирован (Prometheus не доступен снаружи)
 - Rate limiting: login (5 req/min), API (10 req/s), reset-password (3 req/min), MCP (30 req/min)
-- Security headers: HSTS, CSP, X-Frame-Options, Permissions-Policy (общий блок `snippets/security-headers.conf`)
+- Security headers: HSTS, CSP (`frame-src 'self'` — same-origin превью темы), X-Frame-Options, Permissions-Policy (общий блок `snippets/security-headers.conf`)
 - **Cache-Control**: HTML/SPA/API/MCP/health — `no-store` (протухший JWT не должен показывать кеш); JS/CSS/шрифты — `private, max-age=3600`
 - HTTP/2 включён через `http2 on;` (не deprecated-форма `listen … http2`). OCSP stapling не используется — серт Let's Encrypt без OCSP responder URL
 

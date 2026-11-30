@@ -41,3 +41,6 @@ web/.lighthouseci/
 
 # test/site content (runtime data — never commit)
 content/
+
+# runtime data (keys.json — secrets)
+data/

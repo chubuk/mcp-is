@@ -39,6 +39,8 @@ MCP IS — MCP-сервер для интеграции ИИ-агентов с �
 ### Контент-движок PageTree
 - Страницы и новости сайта (`*.md` + sidecar `*.json`), редактор в админке («Страницы»), медиа, SEO, меню.
 - Доступ агентов: REST `/api/agent/v1/` и MCP `/api/agent/mcp` (Bearer `ptk_*`), управление ключами — страница «Ключи и доступы».
+- **Главная сайта** — `content/pages/index.md` (рендер `GET /` с canonical/og:url = `/`). Нет файла или pagetree выключен → nginx отдаёт SPA-shell (фолбэк). Страницы ошибок: 404/500 — из `content/pages/404.md`/`500.md`, 502/504 — статические страницы nginx-образа (приложение недоступно рендерить).
+- **Дизайн-система**: тема PageTree (`content/theme/`) — шаблоны + токены `tokens.css` (`:root` + `prefers-color-scheme: dark`), общий shell `shell.css` для сайта и админки, публичный контент — `main.css`. Редактор — вкладка «Дизайн» (`/content/admin/theme.html`, только super_admin); ассеты — `/theme/assets/` (ETag + revalidate). Навигация публичного сайта — из меню (`menu:true`, подпись `menu_title`), один пункт «Блог» и выпадающее «Ещё ▾» при >6 пунктов.
 - Подробно: [REST API PageTree](https://mcp-is.ru/pages/docs/api-pagetree), [MCP API PageTree](https://mcp-is.ru/pages/docs/mcp-pagetree).
 
 ### Эксплуатация
@@ -47,6 +49,7 @@ MCP IS — MCP-сервер для интеграции ИИ-агентов с �
 
 ## Быстрые ссылки
 
-- Публичный сайт и админка: `/` (SPA), `/content/admin/` (редактор страниц), `/content/admin/keys.html` (ключи PageTree)
+- Публичный сайт и админка: `/` (SPA), `/content/admin/` (редактор страниц), `/content/admin/keys.html` (ключи PageTree), `/content/admin/theme.html` (дизайн)
+- Файлы темы: `/theme/assets/css/tokens.css`, `shell.css`, `main.css`
 - MCP-эндпоинт InSales: `/mcp`; PageTree: `/api/agent/mcp`
 - Здоровье сервиса: `GET /health`

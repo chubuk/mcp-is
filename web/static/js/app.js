@@ -213,8 +213,12 @@ const App = {
     },
 
     updateNav() {
+        const active = this.currentPage.replace('/', '');
         document.querySelectorAll('.nav-link').forEach(link => {
-            link.classList.toggle('active', link.dataset.page === this.currentPage.replace('/', ''));
+            const on = link.dataset.page === active;
+            link.classList.toggle('active', on);
+            if (on) { link.setAttribute('aria-current', 'page'); }
+            else { link.removeAttribute('aria-current'); }
         });
     },
 
@@ -295,7 +299,10 @@ const App = {
     },
 
     toggleNav() {
-        document.getElementById('nav').classList.toggle('active');
+        const nav = document.getElementById('nav');
+        const open = nav.classList.toggle('active');
+        const btn = document.getElementById('nav-toggle');
+        if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     },
 
     closeNav() {
@@ -323,7 +330,7 @@ const Settings = {
                 <div class="form-group">
                     <label>Email</label>
                     <input type="email" value="${esc(email)}" disabled>
-                    <small style="color:#707070">Смена e-mail — только через администратора</small>
+                    <small style="color:var(--muted,#707070)">Смена e-mail — только через администратора</small>
                 </div>
             </div>
             <div class="card">
@@ -383,6 +390,8 @@ function showToast(message, type = 'success', duration = 3000) {
     document.querySelectorAll('.toast').forEach(t => t.remove());
     const toast = document.createElement('div');
     toast.className = 'toast toast--' + type;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
     toast.textContent = message;
     document.body.appendChild(toast);
     setTimeout(() => toast.remove(), duration);

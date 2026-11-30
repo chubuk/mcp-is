@@ -46,7 +46,7 @@ const EmailAdmin = {
                             <td style="padding:4px">если ящик в домене (не обязательно для только-отправки)</td>
                         </tr>
                     </table>
-                    <p style="font-size:13px;color:#555;margin-top:10px">
+                    <p style="font-size:13px;color:var(--muted,#555);margin-top:10px">
                         <strong>Без DNS:</strong> можно отправлять с адреса провайдера
                         (<code>SMTP_FROM</code> вида <code>user@mail.ru</code>) — письма дойдут, но
                         «от кого» будет не ваш домен.
@@ -78,7 +78,7 @@ const EmailAdmin = {
                             <button type="button" class="btn btn--sm btn--secondary" onclick="EmailAdmin.setMode('text')">Plain text</button>
                         </div>
                         <div style="margin:8px 0;font-size:13px">
-                            <span style="color:#666;margin-right:6px">Вставить переменную:</span>
+                            <span style="color:var(--muted,#666);margin-right:6px">Вставить переменную:</span>
                             <button type="button" class="btn btn--sm"
                                 onclick="EmailAdmin.insertVar('Name')"
                                 title="Имя получателя&#10;Пример: Иван Петров">{{Name}}</button>
@@ -108,7 +108,7 @@ const EmailAdmin = {
                     </div>
                     <div id="tpl-preview-wrap" style="display:none">
                         <label>Предпросмотр</label>
-                        <iframe id="tpl-preview" sandbox="" style="width:100%;height:360px;border:1px solid #ddd;background:#fff"></iframe>
+                        <iframe id="tpl-preview" sandbox="" style="width:100%;height:360px;border:1px solid var(--border,#ddd);background:#fff"></iframe>
                     </div>
                 </div>
             </div>`;
@@ -295,7 +295,7 @@ const EmailAdmin = {
         if (res && res.ok) {
             frame.srcdoc = res.data.html || '';
         } else {
-            frame.srcdoc = '<p style="color:#c00">Ошибка рендера шаблона</p>';
+            frame.srcdoc = '<p style="color:var(--danger,#c00)">Ошибка рендера шаблона</p>';
             this.alert((res && res.data && res.data.error) || 'Ошибка preview', 'error');
         }
     },
@@ -347,13 +347,13 @@ const EmailAdmin = {
         const s = res.data;
         // eslint-disable-next-line no-unsanitized/property -- шаблон настроек; поля данных экранированы (s.host/port/user/from)
         body.innerHTML = `
-            <div class="form-group" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:#f7f9fc;border:1px solid #d9e2ef;border-radius:6px;margin-bottom:14px">
+            <div class="form-group" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--surface-2,#f7f9fc);border:1px solid var(--border,#d9e2ef);border-radius:6px;margin-bottom:14px">
                 <label style="margin:0;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px">
                     <input type="checkbox" id="smtp-enabled" ${s.enabled ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer">
                     Включить отправку почты
                 </label>
-                <span style="font-size:12px;color:#666">— письма сброса пароля и уведомления</span>
-                <span id="smtp-enabled-status" style="font-size:12px;font-weight:600;color:${s.enabled ? '#1a7f37' : '#999'}">
+                <span style="font-size:12px;color:var(--muted,#666)">— письма сброса пароля и уведомления</span>
+                <span id="smtp-enabled-status" style="font-size:12px;font-weight:600;color:${s.enabled ? 'var(--success,#1a7f37)' : 'var(--muted,#999)'}">
                     ${s.enabled ? 'Отправка: включена' : 'Отправка: выключена'}
                 </span>
             </div>
@@ -365,7 +365,7 @@ const EmailAdmin = {
                 <div class="form-group" style="flex:1">
                     <label for="smtp-port">Порт</label>
                     <input type="text" id="smtp-port" value="${esc(s.port || '')}" placeholder="587">
-                    <small style="color:#707070;font-size:11px">587 = STARTTLS, 465 = SSL</small>
+                    <small style="color:var(--muted,#707070);font-size:11px">587 = STARTTLS, 465 = SSL</small>
                 </div>
             </div>
             <div class="form-row" style="display:flex;gap:12px;flex-wrap:wrap">
@@ -374,7 +374,7 @@ const EmailAdmin = {
                     <input type="text" id="smtp-user" value="${esc(s.user || '')}" placeholder="user@mail.ru">
                 </div>
                 <div class="form-group" style="flex:1">
-                    <label for="smtp-pass">Пароль${s.has_password ? ' <small style="color:#1a7f37">(сохранён ✓ — пустое поле сотрёт его)</small>' : ''}</label>
+                    <label for="smtp-pass">Пароль${s.has_password ? ' <small style="color:var(--success,#1a7f37)">(сохранён ✓ — пустое поле сотрёт его)</small>' : ''}</label>
                     <input type="password" id="smtp-pass" data-pw-no-reveal data-has-pass="${s.has_password ? '1' : '0'}" value="" autocomplete="new-password" placeholder="${s.has_password ? '•••••• (сохранён)' : 'пароль SMTP'}">
                 </div>
             </div>

@@ -7,3 +7,9 @@ packaging/
 .mimocode/
 *.deb
 .gitignore
+
+# runtime content / data / bloat — never in build context
+content/
+data/
+tmp/
+web/node_modules/

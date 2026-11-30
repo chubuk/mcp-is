@@ -156,6 +156,12 @@ docker exec mcp_is_db psql -U admin -d mcp_is \
   -c "UPDATE users SET password_hash = '$HASH' WHERE nickname = 'admin';"
 ```
 
+## Админка / дизайн
+
+### В редакторе дизайна превью: «заблокирован… ERR_BLOCKED_BY_CSP»
+
+CSP блокирует iframe с превью сайта. В `web/nginx/snippets/security-headers.conf` должно быть `frame-src 'self'` (не `'none'`). После правки пересобрать образ nginx и перезапустить контейнер `nginx`. Same-origin превью разрешено, кросс-доменные iframe — нет.
+
 ## HTTPS
 
 ### Ошибка TLS "certificate has expired"
