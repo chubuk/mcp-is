@@ -30,6 +30,24 @@ select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
     width: 100%;
 }
 
+.footer .theme-toggle {
+    margin-left: 8px;
+    background: transparent;
+    border: 1px solid var(--border-strong, #dee2e6);
+    border-radius: 6px;
+    color: inherit;
+    padding: 2px 8px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    min-height: 24px;
+}
+
+.footer .theme-toggle:hover {
+    background: var(--surface, #fff);
+    color: var(--fg, #212529);
+}
+
 .footer {
     background: var(--surface-2, #f8f9fa);
     color: var(--muted, #5c636a);
