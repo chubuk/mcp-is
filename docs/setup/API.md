@@ -180,6 +180,16 @@ HttpOnly-cookie `mcp_onboarding` (основной путь) или в теле 
 
 **Тело:** `{ "insales_id": "..." }` → `{ "status": "linked", "api_key": "..." }`
 
+#### GET /api/me
+
+Данные текущего пользователя для SPA (требуется JWT). Возвращает
+`{ "insales_shop_host": "myshop.myinsales.ru" | "" }` — хост магазина InSales,
+привязанного к пользователю через `app_installs` (`""` — пользователь не из
+InSales или app-mode выключен). SPA использует его для ссылки «Магазин InSales»
+в подвале и для возврата в БО магазина при выходе. При имперсонации возвращается
+последний связанный магазин, при обычном входе — магазин последнего autologin
+(`app_installs.last_autologin_at`).
+
 ### Настройки SMTP и шаблоны писем (admin / super_admin)
 
 #### GET/PUT `/api/admin/smtp/settings`
@@ -863,7 +873,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "0.19.3"
+      "version": "0.20.0"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }
