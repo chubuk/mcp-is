@@ -227,14 +227,25 @@ const App = {
     },
 
     logout() {
-        // «Выйти» всегда закрывает сессию локально — без зависимостей от сервера
-        // и от флага имперсонации (иначе кнопка может упереться в «not impersonating»).
+        // Имперсонация: «Выйти» возвращает админа в его собственный вход mcp-is,
+        // без редиректа в БО (футер при имперсоне показывает магазин «жертвы»).
+        // Протухший флаг после неудачного stop-impersonate → тот же путь — как раньше.
+        if (API.isImpersonating()) {
+            API.clearSession();
+            sessionStorage.removeItem('return_to');
+            sessionStorage.removeItem('autologin_retry');
+            window.location.assign('/');
+            return;
+        }
+        // Insales-пользователь возвращается в БО магазина, из которого входил —
+        // href футера (единый источник истины с видимой ссылкой); нет href → логин.
+        const backHref = document.querySelector('#footer-insales a')?.href;
         API.clearSession();
         sessionStorage.removeItem('return_to');
         sessionStorage.removeItem('autologin_retry');
-        // Explicit logout lands on the public home (login lives there now);
-        // an expired session still goes to /login, where the message is shown.
-        window.location.assign('/');
+        // Explicit logout lands on the InSales back office or the public home
+        // (login lives there now); an expired session still goes to /login.
+        window.location.assign(backHref || '/');
     },
 
     // Footer backlink: shown only for InSales users (app_installs.user_id link).
