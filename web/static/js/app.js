@@ -238,8 +238,9 @@ const App = {
             return;
         }
         // Insales-пользователь возвращается в БО магазина, из которого входил —
-        // href футера (единый источник истины с видимой ссылкой); нет href → логин.
-        const backHref = document.querySelector('#footer-insales a')?.href;
+        // последний известный href (updateInsalesLink), DOM — только fallback:
+        // футер очищается на каждый роут, пока /api/me в полёте.
+        const backHref = this._insalesHref || document.querySelector('#footer-insales a')?.href;
         API.clearSession();
         sessionStorage.removeItem('return_to');
         sessionStorage.removeItem('autologin_retry');
@@ -250,17 +251,22 @@ const App = {
 
     // Footer backlink: shown only for InSales users (app_installs.user_id link).
     // Built via textContent/createElement — never innerHTML (host comes from API).
+    // _insalesHref keeps the last known URL: logout must not depend on the DOM,
+    // which is cleared at the start of every route while /api/me is in flight.
+    _insalesHref: '',
+
     async updateInsalesLink() {
         const slot = document.getElementById('footer-insales');
         if (!slot) return;
         slot.textContent = '';
-        if (!API.isLoggedIn()) return;
+        if (!API.isLoggedIn()) { this._insalesHref = ''; return; }
         try {
             const res = await API.get('/api/me');
             const host = res && res.ok && res.data && res.data.insales_shop_host;
-            if (!host) return;
+            if (!host) { this._insalesHref = ''; return; }
+            this._insalesHref = 'https://' + host + '/admin';
             const a = document.createElement('a');
-            a.href = 'https://' + host + '/admin';
+            a.href = this._insalesHref;
             a.target = '_blank';
             a.rel = 'noopener noreferrer';
             a.textContent = 'Магазин InSales';
