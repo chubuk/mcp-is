@@ -51,10 +51,18 @@ select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
 .footer {
     background: var(--surface-2, #f8f9fa);
     color: var(--muted, #5c636a);
-    text-align: center;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
     padding: 12px;
     font-size: 12px;
     border-top: 1px solid var(--border, #e9ecef);
+}
+
+.footer a {
+    color: var(--brand-600, #4263eb);
 }
 
 /* Forms */

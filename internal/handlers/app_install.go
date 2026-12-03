@@ -358,6 +358,9 @@ func (h *AppHandler) Autologin(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			slog.Info("app autologin: returning user", "insales_id", insalesID, "user_id", user.ID)
+			if terr := h.installs.TouchAutologin(insalesID); terr != nil {
+				slog.Warn("app autologin: touch autologin", "error", terr, "insales_id", insalesID)
+			}
 			redirectOnboarding(w, r, code, inst.ShopHost, insalesID)
 			return
 		case inst.UserID != "" && inst.UserID != existing.ID:
@@ -399,6 +402,10 @@ func (h *AppHandler) Autologin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
+	// Session is issued (new user or short-token branch) — stamp the entry shop.
+	if terr := h.installs.TouchAutologin(insalesID); terr != nil {
+		slog.Warn("app autologin: touch autologin", "error", terr, "insales_id", insalesID)
+	}
 	redirectOnboarding(w, r, code, inst.ShopHost, insalesID)
 }
 
@@ -418,6 +425,27 @@ func redirectOnboarding(w http.ResponseWriter, r *http.Request, code, shopHost, 
 	})
 	target := "/onboarding?shop=" + url.QueryEscape(shopHost) + "&insales_id=" + url.QueryEscape(insalesID)
 	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// Me serves GET /api/me — footer backlink data for the SPA: the InSales shop
+// host of the current user ("" = not an InSales user, no backlink shown).
+func (h *AppHandler) Me(w http.ResponseWriter, r *http.Request) {
+	userID, _ := r.Context().Value(auth.UserIDKey).(string)
+	if userID == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	host := ""
+	if h.enabled() {
+		_, impersonated := r.Context().Value(auth.ImpersonatorIDKey).(string)
+		loaded, err := h.installs.GetInstalledShopHostByUser(r.Context(), userID, impersonated)
+		if err != nil {
+			slog.Error("me: get shop host", "error", err, "user_id", userID)
+		} else {
+			host = loaded
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"insales_shop_host": host})
 }
 
 // ExchangeCode handles POST /api/exchange-code — swaps the one-time code for a JWT (+ fresh MCP key).

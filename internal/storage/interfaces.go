@@ -1,6 +1,9 @@
 package storage
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 type UserRepositoryInterface interface {
 	Create(nickname, email, phone, firstName, lastName, passwordHash string) (*User, error)
@@ -63,4 +66,6 @@ type AppInstallRepositoryInterface interface {
 	PurgeStalePendingLink(olderThanSeconds int64) (int64, error)
 	LinkShop(insalesID, userID, shopID string) error
 	SetUser(insalesID, userID string) error
+	TouchAutologin(insalesID string) error
+	GetInstalledShopHostByUser(ctx context.Context, userID string, impersonated bool) (string, error)
 }

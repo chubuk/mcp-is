@@ -948,3 +948,39 @@ func TestBillingPrice_SettingsOverrideEnv(t *testing.T) {
 		t.Fatalf("price = %d, want 0 (invalid setting falls back to env)", got)
 	}
 }
+
+func TestMe_ReturnsShopHostForInsalesUser(t *testing.T) {
+	h, installs, _, _, _ := newTestAppHandler(t)
+	_, _ = installs.UpsertInstall("123", "shop-a.myinsales.ru", "pw")
+	_, _ = installs.UpsertInstall("124", "shop-b.myinsales.ru", "pw")
+	_ = installs.LinkShop("123", "user-1", "shop-1")
+	_ = installs.LinkShop("124", "user-1", "shop-2")
+	_ = installs.TouchAutologin("123") // последний вход из shop-a
+
+	req := httptest.NewRequest("GET", "/api/me", nil).
+		WithContext(context.WithValue(context.Background(), auth.UserIDKey, "user-1"))
+	rec := httptest.NewRecorder()
+	h.Me(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "shop-a.myinsales.ru") {
+		t.Fatalf("Me normal = %d %s, want shop-a", rec.Code, rec.Body.String())
+	}
+
+	// Имперсонация: sorted by updated_at → последний связанный (124 upsert позже... нет, LinkShop порядок одинаковый).
+	req2 := httptest.NewRequest("GET", "/api/me", nil).
+		WithContext(context.WithValue(context.Background(), auth.UserIDKey, "user-1"))
+	req2 = req2.WithContext(context.WithValue(req2.Context(), auth.ImpersonatorIDKey, "admin-1"))
+	rec2 := httptest.NewRecorder()
+	h.Me(rec2, req2)
+	if rec2.Code != 200 || !strings.Contains(rec2.Body.String(), ".myinsales.ru") {
+		t.Fatalf("Me impersonated = %d %s", rec2.Code, rec2.Body.String())
+	}
+
+	// Обычный пользователь без installs — пустой host.
+	req3 := httptest.NewRequest("GET", "/api/me", nil).
+		WithContext(context.WithValue(context.Background(), auth.UserIDKey, "user-other"))
+	rec3 := httptest.NewRecorder()
+	h.Me(rec3, req3)
+	if rec3.Code != 200 || strings.Contains(rec3.Body.String(), ".myinsales.ru") {
+		t.Fatalf("Me non-insales = %d %s, want empty host", rec3.Code, rec3.Body.String())
+	}
+}

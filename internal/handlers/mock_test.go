@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -670,4 +671,31 @@ func (m *mockAppInstallRepo) SetUser(insalesID, userID string) error {
 		return nil
 	}
 	return fmt.Errorf("not found")
+}
+
+func (m *mockAppInstallRepo) TouchAutologin(insalesID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if a, ok := m.installs[insalesID]; ok {
+		a.UpdatedAt = time.Now().UTC().Format(time.RFC3339) // мок: отдельной last_autologin нет в структуре
+		return nil
+	}
+	return fmt.Errorf("not found")
+}
+
+func (m *mockAppInstallRepo) GetInstalledShopHostByUser(ctx context.Context, userID string, impersonated bool) (string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var best *storage.AppInstall
+	for _, a := range m.installs {
+		if a.UserID == userID && a.Status == "installed" {
+			if best == nil || a.UpdatedAt > best.UpdatedAt {
+				best = a
+			}
+		}
+	}
+	if best == nil {
+		return "", nil
+	}
+	return best.ShopHost, nil
 }

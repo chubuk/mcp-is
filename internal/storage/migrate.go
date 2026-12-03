@@ -42,6 +42,7 @@ func RunMigrations(pool *pgxpool.Pool) {
 			updated_at TIMESTAMPTZ DEFAULT NOW()
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_app_installs_user ON app_installs(user_id)`,
+		`ALTER TABLE app_installs ADD COLUMN IF NOT EXISTS last_autologin_at TIMESTAMPTZ`,
 		`CREATE INDEX IF NOT EXISTS idx_app_installs_status ON app_installs(status)`,
 		`CREATE TABLE IF NOT EXISTS email_templates (
 			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

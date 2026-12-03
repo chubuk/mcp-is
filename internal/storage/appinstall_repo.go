@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -123,4 +124,38 @@ func (r *AppInstallRepository) SetUser(insalesID, userID string) error {
 		return fmt.Errorf("set user: %w", err)
 	}
 	return nil
+}
+
+// TouchAutologin stamps the last autologin entry from this shop. Deliberately
+// does NOT touch updated_at: /api/me impersonation sorts by updated_at ("last
+// linked shop"), while normal login sorts by last_autologin_at ("shop the user
+// came from").
+func (r *AppInstallRepository) TouchAutologin(insalesID string) error {
+	_, err := r.db.Exec(context.Background(),
+		`UPDATE app_installs SET last_autologin_at = NOW() WHERE insales_id = $1`, insalesID)
+	if err != nil {
+		return fmt.Errorf("touch autologin: %w", err)
+	}
+	return nil
+}
+
+// GetInstalledShopHostByUser returns the shop host for the footer backlink.
+// impersonated: last linked shop (updated_at); otherwise: last autologin shop.
+func (r *AppInstallRepository) GetInstalledShopHostByUser(ctx context.Context, userID string, impersonated bool) (string, error) {
+	order := `ORDER BY last_autologin_at DESC NULLS LAST, updated_at DESC NULLS LAST`
+	if impersonated {
+		order = `ORDER BY updated_at DESC`
+	}
+	var host string
+	err := r.db.QueryRow(ctx,
+		`SELECT shop_host FROM app_installs
+		 WHERE user_id = $1::uuid AND status = 'installed' `+order+` LIMIT 1`, userID,
+	).Scan(&host)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return "", nil
+		}
+		return "", fmt.Errorf("get installed shop host: %w", err)
+	}
+	return host, nil
 }

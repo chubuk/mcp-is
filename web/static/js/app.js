@@ -205,6 +205,10 @@ const App = {
             header.style.display = 'none';
         }
 
+        if (route.auth) {
+            this.updateInsalesLink();
+        }
+
         const app = document.getElementById('app');
         // eslint-disable-next-line no-unsanitized/property -- шаблон собственной route.render()
         app.innerHTML = await route.render(params);
@@ -231,6 +235,26 @@ const App = {
         // Explicit logout lands on the public home (login lives there now);
         // an expired session still goes to /login, where the message is shown.
         window.location.assign('/');
+    },
+
+    // Footer backlink: shown only for InSales users (app_installs.user_id link).
+    // Built via textContent/createElement — never innerHTML (host comes from API).
+    async updateInsalesLink() {
+        const slot = document.getElementById('footer-insales');
+        if (!slot) return;
+        slot.textContent = '';
+        if (!API.isLoggedIn()) return;
+        try {
+            const res = await API.get('/api/me');
+            const host = res && res.ok && res.data && res.data.insales_shop_host;
+            if (!host) return;
+            const a = document.createElement('a');
+            a.href = 'https://' + host + '/admin';
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = 'Магазин InSales';
+            slot.appendChild(a);
+        } catch (e) { /* без ссылки при сбое */ }
     },
 
     // Протухание JWT (а не «никогда не логинился»): авто-восстановление через

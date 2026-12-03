@@ -152,6 +152,7 @@ func main() {
 	jwtMW := auth.JWTMiddleware(jwtMgr)
 	mux.Handle("POST /api/change-password", jwtMW(http.HandlerFunc(authHandler.ChangePassword)))
 	mux.Handle("POST /api/force-change-password", jwtMW(http.HandlerFunc(authHandler.ForceChangePassword)))
+	mux.Handle("GET /api/me", jwtMW(http.HandlerFunc(appHandler.Me)))
 	mux.Handle("POST /api/shops/link-pending", jwtMW(http.HandlerFunc(appHandler.LinkPending)))
 	mux.Handle("POST /api/link-code/send", mailRateLimiter.Middleware(appHandler.LinkCodeSend))
 	mux.Handle("POST /api/link-code/verify", mailRateLimiter.Middleware(appHandler.LinkCodeVerify))

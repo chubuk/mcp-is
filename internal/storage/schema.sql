@@ -116,7 +116,8 @@ CREATE TABLE IF NOT EXISTS app_installs (
     shop_id UUID REFERENCES shops(id) ON DELETE SET NULL,
     installed_at TIMESTAMPTZ DEFAULT NOW(),
     uninstalled_at TIMESTAMPTZ,
-    updated_at TIMESTAMPTZ DEFAULT NOW()
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    last_autologin_at TIMESTAMPTZ -- последний вход юзера из этого магазина (autologin); NULL = не входил
 );
 
 CREATE INDEX IF NOT EXISTS idx_app_installs_user ON app_installs(user_id);

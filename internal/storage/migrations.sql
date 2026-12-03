@@ -110,6 +110,9 @@ CREATE TABLE IF NOT EXISTS app_installs (
 CREATE INDEX IF NOT EXISTS idx_app_installs_user ON app_installs(user_id);
 CREATE INDEX IF NOT EXISTS idx_app_installs_status ON app_installs(status);
 
+-- Миграция - магазин последнего autologin-входа (NULL = не входил; NOT touched by other updates)
+ALTER TABLE app_installs ADD COLUMN IF NOT EXISTS last_autologin_at TIMESTAMPTZ;
+
 -- Миграция v0.9.0 - Email templates (runtime edit)
 CREATE TABLE IF NOT EXISTS email_templates (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
