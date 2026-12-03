@@ -32,9 +32,11 @@ type Config struct {
 	PDNAutoProtect      bool
 	ServerCountry       string
 	RegistrationEnabled bool
-	BillingMonthly      int // RUB/month for InSales app; 0 = free
-	MaxShopsPerUser     int // manual creation quota; app-install provisioning exempt
-	MaxAIKeysPerUser    int // manual creation quota; app-install provisioning exempt
+	BillingMonthly      int           // RUB/month for InSales app; 0 = free
+	MaxShopsPerUser     int           // manual creation quota; app-install provisioning exempt
+	MaxAIKeysPerUser    int           // manual creation quota; app-install provisioning exempt
+	ReconcileEvery      time.Duration // billing reconcile worker tick
+	ReconcileBatch      int           // shops per reconcile tick
 }
 
 func Load() *Config {
@@ -65,6 +67,8 @@ func Load() *Config {
 		BillingMonthly:      getEnvInt("BILLING_MONTHLY", 0),
 		MaxShopsPerUser:     getEnvInt("MAX_SHOPS_PER_USER", 20),
 		MaxAIKeysPerUser:    getEnvInt("MAX_AI_KEYS_PER_USER", 50),
+		ReconcileEvery:      parseDuration(getEnv("BILLING_RECONCILE_SECONDS", "120"), time.Second),
+		ReconcileBatch:      getEnvInt("BILLING_RECONCILE_BATCH", 50),
 	}
 
 	// Security warnings

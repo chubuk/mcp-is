@@ -28,6 +28,12 @@ type Shop struct {
 	BillingUntil          *time.Time
 	BillingCheckedAt      *time.Time
 	BillingPayURL         string
+	PlanID                string // UUID текущего тарифа ('' = NULL → дефолтный план)
+	NextPlanID            string // UUID отложенного тарифа (применит reconcile-воркер при paid_till)
+	TrialUsed             bool   // триал уже использован (якорь дублируется в app_installs)
+	TrialUntil            *time.Time
+	OverageUsed           string // 'YYYY-MM' последнего использования переполосы
+	CleanMonths           int    // подряд чистых оплаченных месяцев
 	CreatedAt             string
 	UpdatedAt             string
 }
@@ -60,9 +66,13 @@ func (r *ShopRepository) GetByID(id string) (*Shop, error) {
 	err := r.db.QueryRow(context.Background(),
 		`SELECT id, user_id, COALESCE(name,''), shop_url, api_key_id, api_password_encrypted, is_default, is_read_only, is_delete_denied, COALESCE(jurisdiction,'AUTO'), pdn_enabled,
 			EXISTS (SELECT 1 FROM app_installs ai WHERE ai.shop_id = shops.id AND ai.status = 'installed'),
-			billing_status, billing_until, billing_checked_at, COALESCE(billing_pay_url,''), COALESCE(capabilities,''), capabilities_checked_at, COALESCE(settings_snapshot,''), created_at::text, updated_at::text
+			billing_status, billing_until, billing_checked_at, COALESCE(billing_pay_url,''), COALESCE(capabilities,''), capabilities_checked_at, COALESCE(settings_snapshot,''),
+			COALESCE(plan_id::text,''), COALESCE(next_plan_id::text,''), COALESCE(trial_used,false), trial_until, COALESCE(overage_used,''), COALESCE(clean_months,0),
+			created_at::text, updated_at::text
 		 FROM shops WHERE id = $1`, id,
-	).Scan(&s.ID, &s.UserID, &s.Name, &s.ShopURL, &s.APIKeyID, &s.APIPasswordEncrypted, &s.IsDefault, &s.IsReadOnly, &s.IsDeleteDenied, &s.Jurisdiction, &s.PDNEnabled, &s.IsAppInstall, &s.BillingStatus, &s.BillingUntil, &s.BillingCheckedAt, &s.BillingPayURL, &s.Capabilities, &s.CapabilitiesCheckedAt, &s.SettingsSnapshot, &s.CreatedAt, &s.UpdatedAt)
+	).Scan(&s.ID, &s.UserID, &s.Name, &s.ShopURL, &s.APIKeyID, &s.APIPasswordEncrypted, &s.IsDefault, &s.IsReadOnly, &s.IsDeleteDenied, &s.Jurisdiction, &s.PDNEnabled, &s.IsAppInstall, &s.BillingStatus, &s.BillingUntil, &s.BillingCheckedAt, &s.BillingPayURL, &s.Capabilities, &s.CapabilitiesCheckedAt, &s.SettingsSnapshot,
+		&s.PlanID, &s.NextPlanID, &s.TrialUsed, &s.TrialUntil, &s.OverageUsed, &s.CleanMonths,
+		&s.CreatedAt, &s.UpdatedAt)
 
 	if err != nil {
 		return nil, fmt.Errorf("shop not found: %w", err)
@@ -180,6 +190,49 @@ func (r *ShopRepository) UpdateBillingStatus(id, status string, until *time.Time
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("update shop billing status: shop %s not found", id)
+	}
+	return nil
+}
+
+// BillingStaleRow — магазин с расхождением цены charge и тарифа.
+type BillingStaleRow struct {
+	ShopID      string `json:"shop_id"`
+	ShopURL     string `json:"shop_url"`
+	PlanName    string `json:"plan_name"`
+	PlanPrice   int    `json:"plan_price"`
+	ChargePrice int    `json:"charge_price"`
+}
+
+// ListBillingStale — магазины, чья последняя известная сумма charge не равна цене плана.
+func (r *ShopRepository) ListBillingStale(ctx context.Context) ([]BillingStaleRow, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT s.id, s.shop_url, p.name, p.price, s.billing_monthly
+		 FROM shops s
+		 JOIN plans p ON p.id = s.plan_id
+		 WHERE s.billing_monthly IS NOT NULL AND s.billing_monthly <> p.price
+		 ORDER BY s.shop_url`)
+	if err != nil {
+		return nil, fmt.Errorf("list billing stale: %w", err)
+	}
+	defer rows.Close()
+	out := []BillingStaleRow{}
+	for rows.Next() {
+		var row BillingStaleRow
+		if err := rows.Scan(&row.ShopID, &row.ShopURL, &row.PlanName, &row.PlanPrice, &row.ChargePrice); err != nil {
+			return nil, fmt.Errorf("scan billing stale: %w", err)
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+// UpdateChargeMonthly запоминает сумму последнего charge (для списка расхождений
+// charge.monthly vs plan.price в админке).
+func (r *ShopRepository) UpdateChargeMonthly(id string, monthly int) error {
+	_, err := r.db.Exec(context.Background(),
+		`UPDATE shops SET billing_monthly=$2, updated_at=NOW() WHERE id=$1`, id, monthly)
+	if err != nil {
+		return fmt.Errorf("update shop charge monthly: %w", err)
 	}
 	return nil
 }

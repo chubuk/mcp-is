@@ -5,11 +5,31 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chubuk/mcp-is/internal/auth"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
+
+// Активный триал: allowed_tools не применяется — полный функционал (Этап 1.0).
+func TestToolHiddenReasonTrialFullAccess(t *testing.T) {
+	restricted := "list_products,list_orders"
+	ctx := context.WithValue(context.Background(), auth.PlanAllowedToolsKey, restricted)
+	if got := toolHiddenReason(ctx, "export_orders", false, false); got != "not_in_plan" {
+		t.Fatalf("restricted plan: got %q, want not_in_plan", got)
+	}
+	future := time.Now().Add(time.Hour)
+	ctx = context.WithValue(ctx, auth.TrialUntilKey, &future)
+	if got := toolHiddenReason(ctx, "export_orders", false, false); got != "" {
+		t.Fatalf("active trial must allow restricted tool, got %q", got)
+	}
+	past := time.Now().Add(-time.Hour)
+	ctx = context.WithValue(ctx, auth.TrialUntilKey, &past)
+	if got := toolHiddenReason(ctx, "export_orders", false, false); got != "not_in_plan" {
+		t.Fatalf("expired trial must restrict again, got %q", got)
+	}
+}
 
 func newDiscoveryTestServer() *server.MCPServer {
 	s := server.NewMCPServer("test", "1.0")

@@ -129,6 +129,8 @@ func addTool(s *server.MCPServer, tool mcp.Tool, handler server.ToolHandlerFunc)
 	}
 	// Guard видимости: тул скрыт для ключа → понятная ошибка, не «tool not found».
 	handler = visibilityGuard(handler)
+	// Тарифный gate + подсчёт вызовов (usage): лимит месяца, переполоса, флаш-буфер.
+	handler = usageMiddleware(handler)
 	// Idempotency: create_* получают опциональный idempotency_key (дедупликация retry
 	// MCP-клиента). Обёртка снаружи wrapArgsAudit — ключ вырезается до аудита аргументов;
 	// filterArgsByTool дублирует удаление (порядок обёрток не критичен).

@@ -19,6 +19,9 @@ type AppInstall struct {
 	InstalledAt          string
 	UninstalledAt        string
 	UpdatedAt            string
+	TrialUsed            bool   // триал использован (якорь one-trial-per-insales_id)
+	OverageUsed          string // 'YYYY-MM' последнего использования переполосы (зеркало shops)
+	CleanMonths          int    // зеркала состояния переполосы, переживают uninstall
 }
 
 type AppInstallRepository struct {
@@ -31,7 +34,8 @@ func NewAppInstallRepository(db *pgxpool.Pool) *AppInstallRepository {
 
 const appInstallCols = `id, insales_id, shop_host, api_password_encrypted, status,
 	COALESCE(user_id::text,''), COALESCE(shop_id::text,''), installed_at::text,
-	COALESCE(uninstalled_at::text,''), updated_at::text`
+	COALESCE(uninstalled_at::text,''), updated_at::text,
+	COALESCE(trial_used,false), COALESCE(overage_used,''), COALESCE(clean_months,0)`
 
 // UpsertInstall stores the per-shop app password from an install (or reinstall) callback.
 func (r *AppInstallRepository) UpsertInstall(insalesID, shopHost, apiPasswordEncrypted string) (*AppInstall, error) {
@@ -48,7 +52,8 @@ func (r *AppInstallRepository) UpsertInstall(insalesID, shopHost, apiPasswordEnc
 		 RETURNING `+appInstallCols,
 		insalesID, shopHost, apiPasswordEncrypted,
 	).Scan(&a.ID, &a.InsalesID, &a.ShopHost, &a.APIPasswordEncrypted, &a.Status,
-		&a.UserID, &a.ShopID, &a.InstalledAt, &a.UninstalledAt, &a.UpdatedAt)
+		&a.UserID, &a.ShopID, &a.InstalledAt, &a.UninstalledAt, &a.UpdatedAt,
+		&a.TrialUsed, &a.OverageUsed, &a.CleanMonths)
 	if err != nil {
 		return nil, fmt.Errorf("upsert app install: %w", err)
 	}
@@ -60,9 +65,24 @@ func (r *AppInstallRepository) GetByInsalesID(insalesID string) (*AppInstall, er
 	err := r.db.QueryRow(context.Background(),
 		`SELECT `+appInstallCols+` FROM app_installs WHERE insales_id = $1`, insalesID,
 	).Scan(&a.ID, &a.InsalesID, &a.ShopHost, &a.APIPasswordEncrypted, &a.Status,
-		&a.UserID, &a.ShopID, &a.InstalledAt, &a.UninstalledAt, &a.UpdatedAt)
+		&a.UserID, &a.ShopID, &a.InstalledAt, &a.UninstalledAt, &a.UpdatedAt,
+		&a.TrialUsed, &a.OverageUsed, &a.CleanMonths)
 	if err != nil {
 		return nil, fmt.Errorf("app install not found: %w", err)
+	}
+	return &a, nil
+}
+
+// GetByShopID returns the installed app for the shop (billing credentials source).
+func (r *AppInstallRepository) GetByShopID(shopID string) (*AppInstall, error) {
+	var a AppInstall
+	err := r.db.QueryRow(context.Background(),
+		`SELECT `+appInstallCols+` FROM app_installs WHERE shop_id = $1 AND status = 'installed'`, shopID,
+	).Scan(&a.ID, &a.InsalesID, &a.ShopHost, &a.APIPasswordEncrypted, &a.Status,
+		&a.UserID, &a.ShopID, &a.InstalledAt, &a.UninstalledAt, &a.UpdatedAt,
+		&a.TrialUsed, &a.OverageUsed, &a.CleanMonths)
+	if err != nil {
+		return nil, fmt.Errorf("app install not found for shop: %w", err)
 	}
 	return &a, nil
 }

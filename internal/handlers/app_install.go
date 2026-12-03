@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 	"github.com/chubuk/mcp-is/internal/core"
 	"github.com/chubuk/mcp-is/internal/email"
 	"github.com/chubuk/mcp-is/internal/integration/insales"
+	"github.com/chubuk/mcp-is/internal/service"
 	"github.com/chubuk/mcp-is/internal/storage"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -50,6 +50,7 @@ type AppHandler struct {
 	// chargeFn overrides the InSales charge fetch in tests (nil = real API).
 	chargeFn func(inst *storage.AppInstall, password string) (map[string]any, error)
 
+	billing  *service.BillingService // триал/тарифы (SetBillingService; nil = выключено)
 	emailSvc *email.Service
 	codes    *codeStore
 	onboard  *onboardStore
@@ -81,20 +82,17 @@ func NewAppHandler(
 // billingPrice is the effective monthly price: server_settings override,
 // env BILLING_MONTHLY as fallback. 0 = free (gate transparent).
 func (h *AppHandler) billingPrice() int {
-	if h.settings == nil {
-		return h.billingMonthly
-	}
-	v := h.settings.GetDefault("billing_monthly", strconv.Itoa(h.billingMonthly))
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 {
-		return h.billingMonthly
-	}
-	return n
+	return core.BillingMonthly(h.settings, h.billingMonthly)
 }
 
 // SetEmailService wires the mailer for link-code emails (tests may skip it).
 func (h *AppHandler) SetEmailService(svc *email.Service) {
 	h.emailSvc = svc
+}
+
+// SetBillingService wires the plan/trial service (nil in tests = trial logic off).
+func (h *AppHandler) SetBillingService(b *service.BillingService) {
+	h.billing = b
 }
 
 func (h *AppHandler) enabled() bool {
@@ -674,6 +672,16 @@ func (h *AppHandler) syncBilling(inst *storage.AppInstall, password string) erro
 	if err != nil {
 		return err
 	}
+	// Триал один на магазин (якорь — app_installs.insales_id): первый charge — с
+	// trial 7д. Ошибка не блокирует вход — воркер/ленивый TTL повторят.
+	if h.billing != nil && !shop.TrialUsed {
+		if _, terr := h.billing.EnsureTrial(context.Background(), shop.ID, time.Now()); terr != nil {
+			slog.Warn("app autologin: ensure trial skipped", "error", terr, "insales_id", inst.InsalesID)
+		}
+		if shop, err = h.shops.GetByID(inst.ShopID); err != nil {
+			return err
+		}
+	}
 	if !core.NeedsBillingRefresh(shop, time.Now()) {
 		return nil
 	}
@@ -690,7 +698,13 @@ func (h *AppHandler) syncBilling(inst *storage.AppInstall, password string) erro
 		return err
 	}
 	status, until, payURL := core.MapCharge(charge, time.Now())
-	return h.shops.UpdateBillingStatus(inst.ShopID, status, until, payURL)
+	if err := h.shops.UpdateBillingStatus(inst.ShopID, status, until, payURL); err != nil {
+		return err
+	}
+	if m := service.ChargeMonthly(charge); m > 0 {
+		_ = h.shops.UpdateChargeMonthly(inst.ShopID, m)
+	}
+	return nil
 }
 
 func (h *AppHandler) provisionUserAndShop(inst *storage.AppInstall, email, userName string) (*storage.User, string, string, error) {

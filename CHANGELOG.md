@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.0] — 2026-12-03 (тарифы и оплата через InSales Recurring Application Charge)
+
+### Добавлено
+- **Тарифная сетка** (`plans`, Админ → Тарифы): цена ₽/мес, месячный лимит вызовов инструментов, allowed_tools (CSV имён/префиксов `*`), флаг «по умолчанию»; CRUD в UI и API. Seed «Старт» 990₽/3000, «Профи» 2490₽/10000, «Безлимит» 4990₽/безлимит (`DO NOTHING` — правки админа переживают рестарты; Старт дешевле «+1 ключ API» InSales — 1299₽/мес).
+- **Счётчик вызовов MCP-инструментов** (`usage_counters`, якорь `insales_id` — переживает переустановку магазина): hot path — in-memory буфер с bulk-flush раз в 10с; счёт только прошедших billing-gate вызовов; `call_insales_tool` бесплатен, тарифицируется вложенный тул.
+- **Soft-limit +20% переполоса**: после исчерпания лимита доступ «в кредит» в том же периоде (`paid_till` не сдвигается); использовал переполосу — следующий период без неё, восстановление после 1 чистого оплаченного месяца (rollover в reconcile-воркере).
+- **Триал 7 дней с полным функционалом**: один на `insales_id` навсегда (переживает переустановку), дубляж `trial_expired_at` InSales + своя дата; сброс только админом и только для неоплаченных.
+- **Смена тарифа в любой день**: полный переход (цена+лимиты+инструменты) с даты следующего платежа (`shops.next_plan_id` → reconcile-воркер при `paid_till`); переход на price=0 запрещён; живой charge никогда не DELETE. Staging-протокол подтверждён: InSales меняет `monthly` сразу, `paid_till` не сдвигает, proration нет.
+- **Reconcile-воркер** (`internal/service/reconcile.go`): порционная суточная сверка подписок (50×2мин ≈ 36k/сутки на 8000 магазинов, ≤5 параллельно), применение `next_plan_id`, rollover переполосы, чистка счётчиков старше 2 месяцев.
+- **API**: `GET /api/plans` (публичный), `GET/POST /api/shops/{id}/plan` (владелец, `confirmation_url`), `GET/POST/PUT/DELETE /api/admin/plans`, `POST /api/admin/trials/reset`, `GET /api/admin/billing/stale`. SPA: вкладка «Тарифы» в админке, кнопка «💳 Тариф» в «Магазинах» (usage-бар, выбор тарифа, prominently `confirmation_url`).
+- **allowed_tools enforcement** в `toolHiddenReason` (единая точка — закрывает обход через вложенный `call_insales_tool`); на активном триале ограничения не применяются.
+- **Environments**: `BILLING_RECONCILE_SECONDS` (120), `BILLING_RECONCILE_BATCH` (50); `BILLING_MONTHLY` теперь seed дефолтного тарифа + kill-switch.
+
+### Изменено
+- `core.BillingMonthly` — консолидация трёх дублированных чтений цены.
+- SQL авторизации MCP-ключа вынесен в константу `authSelectSQL` и покрыт integration-тестом (JOIN plans/app_installs — все ветки).
+
 ## [Unreleased]
 
 ## [0.20.0] — 2026-12-03 (обратная ссылка на БО InSales, выход в магазин)

@@ -54,6 +54,8 @@ func setupTestDB(t *testing.T) *pgxpool.Pool {
 		pool.Exec(context.Background(), "DELETE FROM email_templates")
 		pool.Exec(context.Background(), "DELETE FROM shops")
 		pool.Exec(context.Background(), "DELETE FROM users")
+		pool.Exec(context.Background(), "DELETE FROM usage_counters")
+		pool.Exec(context.Background(), "DELETE FROM plans")
 		pool.Close()
 	})
 

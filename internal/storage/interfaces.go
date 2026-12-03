@@ -36,6 +36,7 @@ type ShopRepositoryInterface interface {
 	Update(id, name, shopURL, apiKeyID, apiPasswordEncrypted string, isDefault, isReadOnly, pdnEnabled, isDeleteDenied bool) error
 	UpdateAPIPassword(id, apiPasswordEncrypted string) error
 	UpdateBillingStatus(id, status string, until *time.Time, payURL string) error
+	UpdateChargeMonthly(id string, monthly int) error
 	UpdateCapabilities(id, capabilitiesJSON string, checkedAt *time.Time) error
 	UpdateSettingsSnapshot(id, settingsJSON string) error
 	Delete(id string) error
@@ -61,6 +62,7 @@ type AIKeyRepositoryInterface interface {
 type AppInstallRepositoryInterface interface {
 	UpsertInstall(insalesID, shopHost, apiPasswordEncrypted string) (*AppInstall, error)
 	GetByInsalesID(insalesID string) (*AppInstall, error)
+	GetByShopID(shopID string) (*AppInstall, error)
 	MarkUninstalled(insalesID string) error
 	SetPendingLink(insalesID, userID string) error
 	PurgeStalePendingLink(olderThanSeconds int64) (int64, error)

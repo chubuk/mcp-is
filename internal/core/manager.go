@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/chubuk/mcp-is/internal/auth"
@@ -58,15 +57,7 @@ func NewAccountManager(shopRepo *storage.ShopRepository, aes *auth.AESCipher, gl
 
 // billingPrice mirrors AppHandler.billingPrice: settings override, env fallback.
 func (m *AccountManager) billingPrice() int {
-	if m.settings == nil {
-		return m.billingMonthly
-	}
-	v := m.settings.GetDefault("billing_monthly", strconv.Itoa(m.billingMonthly))
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 {
-		return m.billingMonthly
-	}
-	return n
+	return BillingMonthly(m.settings, m.billingMonthly)
 }
 
 func (m *AccountManager) GetClient(ctx context.Context) (*insales.InSalesClient, context.Context, error) {

@@ -113,6 +113,21 @@ func main() {
 	pdnHandler := handlers.NewPDNHandler(pool, settingsRepo)
 
 	appInstallRepo := storage.NewAppInstallRepository(pool)
+
+	// Тарифы и счётчики вызовов: seed тарифной сетки (DO NOTHING — правки админа
+	// переживают рестарт), бэкфилл plan_id, счётчик вызовов (батч-флаш в БД).
+	planRepo := storage.NewPlanRepository(pool)
+	usageRepo := storage.NewUsageRepository(pool)
+	if err := planRepo.SeedDefaults(context.Background(), cfg.BillingMonthly); err != nil {
+		slog.Warn("plan seed skipped", "error", err)
+	}
+	usageSvc := mcp.NewUsageService(usageRepo)
+	defer usageSvc.Stop()
+	mcp.SetUsageService(usageSvc)
+
+	billingSvc := service.NewBillingService(planRepo, shopRepo, appInstallRepo, usageRepo, aesCipher, cfg.InSalesAppKey)
+	reconciler := service.NewReconciler(pool, shopRepo, planRepo, usageRepo, aesCipher, cfg.ReconcileBatch, cfg.ReconcileEvery)
+
 	appHandler := handlers.NewAppHandler(
 		appInstallRepo, userRepo, shopRepo, aiKeyRepo,
 		aesCipher, jwtMgr, manager,
@@ -120,6 +135,7 @@ func main() {
 		cfg.BillingMonthly, settingsRepo,
 	)
 	appHandler.SetEmailService(emailSvc)
+	appHandler.SetBillingService(billingSvc)
 	if cfg.AppModeEnabled() {
 		slog.Info("InSales app mode enabled", "app_key", cfg.InSalesAppKey)
 	} else {
@@ -164,6 +180,12 @@ func main() {
 	mux.Handle("DELETE /api/shops/{id}", jwtMW(http.HandlerFunc(shopHandler.Delete)))
 	mux.Handle("POST /api/shops/{id}/check-access", jwtMW(http.HandlerFunc(shopHandler.CheckAccess)))
 
+	// Тарифы и оплата
+	planHandler := handlers.NewPlanHandler(planRepo, shopRepo, appInstallRepo, usageRepo, billingSvc)
+	mux.Handle("GET /api/plans", http.HandlerFunc(planHandler.ListPublic))
+	mux.Handle("GET /api/shops/{id}/plan", jwtMW(http.HandlerFunc(planHandler.ShopPlan)))
+	mux.Handle("POST /api/shops/{id}/plan", jwtMW(http.HandlerFunc(planHandler.SwitchPlan)))
+
 	mux.Handle("GET /api/tool-meta", jwtMW(http.HandlerFunc(handlers.ToolMeta)))
 	mux.Handle("POST /api/ai-keys", jwtMW(http.HandlerFunc(aiKeyHandler.Create)))
 	mux.Handle("GET /api/ai-keys", jwtMW(http.HandlerFunc(aiKeyHandler.List)))
@@ -205,6 +227,14 @@ func main() {
 	mux.Handle("GET /api/admin/pdn/log", jwtMW(adminMW(http.HandlerFunc(pdnHandler.GetLog))))
 	mux.Handle("GET /api/admin/pdn/stats", jwtMW(adminMW(http.HandlerFunc(pdnHandler.GetStats))))
 	mux.Handle("GET /api/admin/pdn/jurisdictions", jwtMW(adminMW(http.HandlerFunc(pdnHandler.GetJurisdictions))))
+
+	// Админ: тарифы (CRUD), сброс триала, расхождения цены charge/план
+	mux.Handle("GET /api/admin/plans", jwtMW(adminMW(http.HandlerFunc(planHandler.ListAdmin))))
+	mux.Handle("POST /api/admin/plans", jwtMW(adminMW(http.HandlerFunc(planHandler.Create))))
+	mux.Handle("PUT /api/admin/plans/{id}", jwtMW(adminMW(http.HandlerFunc(planHandler.Update))))
+	mux.Handle("DELETE /api/admin/plans/{id}", jwtMW(adminMW(http.HandlerFunc(planHandler.Delete))))
+	mux.Handle("POST /api/admin/trials/reset", jwtMW(adminMW(http.HandlerFunc(planHandler.TrialReset))))
+	mux.Handle("GET /api/admin/billing/stale", jwtMW(adminMW(http.HandlerFunc(planHandler.Stale))))
 
 	backupHandler := handlers.NewBackupHandler(pool)
 	mcpClientTypeRepo := storage.NewMCPClientTypeRepository(pool)
@@ -317,6 +347,7 @@ func main() {
 	}()
 
 	scheduler.Start()
+	go reconciler.Run(ctx)
 
 	<-ctx.Done()
 	slog.Info("shutting down...")

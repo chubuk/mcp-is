@@ -11,6 +11,7 @@ const App = {
         { path: '/reset-password', render: () => Auth.renderResetPassword(), auth: false, onMount: () => Auth.bindResetPassword() },
         { path: '/admin/users', render: () => Admin.renderUsers(), auth: true, role: ['admin', 'super_admin'] },
         { path: '/admin/users/:id', render: (params) => Admin.showUser(params.id), auth: true, role: ['admin', 'super_admin'] },
+        { path: '/admin/plans', render: () => Plans.render(), auth: true, role: ['admin', 'super_admin'], onMount: () => Plans.bind() },
         { path: '/admin/stats', render: () => Admin.renderStats(), auth: true, role: ['admin', 'super_admin'] },
         { path: '/admin/server', render: () => Admin.renderServer(), auth: true, role: ['admin', 'super_admin'], onMount: () => Admin.loadSMTPStatus() },
         { path: '/admin/pdn', render: () => Admin.renderPDN(), auth: true, role: ['admin', 'super_admin'] },

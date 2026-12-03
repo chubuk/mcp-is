@@ -52,7 +52,7 @@
                            ▼
 ┌─────────────────────────────────────────────────────────────┐
 │              PostgreSQL 16                                  │
-│  users • shops • ai_keys • idempotency_keys • … (12 таблиц) │
+│  users • shops • ai_keys • idempotency_keys • … (14 таблиц) │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -81,6 +81,9 @@
 ### 4. Service Layer
 - **Service** — бизнес-логика, вызов InSales API
 - **AccountManager** — выбор магазина, read-only enforcement
+- **BillingService** — тарифы/подписка: SwitchPlan (state machine singleton charge: живой — только PUT, pending/blocked — DELETE+POST), EnsureTrial (7 дней, один на insales_id), ResetTrial (только неоплаченные), ShopPlanInfo
+- **UsageService** — счётчик вызовов инструментов на месяц (якорь insales_id): hot path = mutex-инкремент в памяти, bulk-flush в `usage_counters` раз в 10с; месячный лимит тарифа + переполоса +20% (после использования — следующий период без неё, восстановление после 1 чистого оплаченного месяца)
+- **Reconciler** — фоновая сверка подписок порциями (по умолчанию 50×2мин ≈ 36k/сутки на 8000 магазинов, ≤5 параллельно): суточная правда по charge, применение отложенных переходов `next_plan_id` при paid_till, месячный rollover переполосы, чистка счётчиков
 - **Context propagation** — shop_name, key_name, shop_url в контексте
 
 ### 5. Data Layer
@@ -152,7 +155,7 @@ Tool filtering (tools/list возвращает только read-команды
 
 ```bash
 # Установка
-sudo dpkg -i mcp-is_0.20.0_amd64.deb
+sudo dpkg -i mcp-is_1.0.0_amd64.deb
 sudo nano /etc/mcp-is/.env
 sudo systemctl start mcp-is
 ```

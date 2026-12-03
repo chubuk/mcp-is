@@ -142,10 +142,33 @@ func toolHiddenReason(ctx context.Context, name string, isWrite bool, globalRead
 			return "policy"
 		}
 	}
+	// Тариф магазина: инструмент не входит в allowed_tools плана (CSV, '' = все).
+	// Активный триал = полный функционал: ограничение инструментов не применяется.
+	if !trialActive(ctx) {
+		if allowed, ok := ctx.Value(auth.PlanAllowedToolsKey).(string); ok && allowed != "" && !planAllows(allowed, name) {
+			return "not_in_plan"
+		}
+	}
 	if toolsMode() == toolsModeCore && !isCoreTool(name) {
 		return "not_core"
 	}
 	return ""
+}
+
+// planAllows — точное имя или префикс семейства (в CSV можно 'products' для всех
+// products_*). Префикс матчится по границе слова: "order" не матчит "order_line_..."
+// по ошибке — матчит (это семейство), но "orderx" не матчит.
+func planAllows(csv, name string) bool {
+	for _, entry := range strings.Split(csv, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if entry == name || (strings.HasSuffix(entry, "*") && strings.HasPrefix(name, strings.TrimSuffix(entry, "*"))) {
+			return true
+		}
+	}
+	return false
 }
 
 // hiddenToolError — дружелюбная ошибка вместо голого «tool not found»: агент
@@ -161,6 +184,8 @@ func hiddenToolError(name, reason string) *mcp.CallToolResult {
 		msg = fmt.Sprintf("Инструмент %q скрыт: нет прав ключа на ресурс %q — включите доступ в настройках приложения InSales (см. store_info).", name, ToolDomain(name))
 	case "policy":
 		msg = fmt.Sprintf("Инструмент %q отключён политикой ИИ-ключа — измените политику в настройках ключа.", name)
+	case "not_in_plan":
+		msg = fmt.Sprintf("Инструмент %q недоступен на текущем тарифе магазина — перейдите на старший тариф в личном кабинете (раздел «Магазины»).", name)
 	case "not_core":
 		visible, total := catalogCounts(context.Background())
 		msg = fmt.Sprintf("Инструмент %q существует, но скрыт текущим списком (показано %d из %d). Вызовите через call_insales_tool(name=%q, args={...}) или найдите через search_insales_tools.", name, visible, total, name)
@@ -460,6 +485,21 @@ func callInSalesToolHandler(s *server.MCPServer, auditRepo *storage.AuditReposit
 			return mcp.NewToolResultError(fmt.Sprintf("tool %q deletes data; shop denies deletion", name)), nil
 		}
 
+		// Тариф магазина (allowed_tools): nested-вызов минует visibilityGuard —
+		// проверяем здесь тем же правилом, что и toolHiddenReason. Активный триал = полный функционал.
+		if !trialActive(ctx) {
+			if allowed, ok := ctx.Value(auth.PlanAllowedToolsKey).(string); ok && allowed != "" && !planAllows(allowed, name) {
+				if auditRepo != nil {
+					args := map[string]any{}
+					if raw, ok := req.GetArguments()["args"].(map[string]any); ok {
+						args = raw
+					}
+					recordDenied(auditRepo, ctx, name, args)
+				}
+				return hiddenToolError(name, "not_in_plan"), nil
+			}
+		}
+
 		// Политика ИИ-ключа и capabilities: эффективное состояние = f(policy, capability);
 		// deny побеждает, unavailable_unknown — fail-open (выполняем).
 		policyOn := true
@@ -508,9 +548,12 @@ func callInSalesToolHandler(s *server.MCPServer, auditRepo *storage.AuditReposit
 			},
 		}
 		ctx = context.WithValue(ctx, mcpNestedCallKey, true) // guard видимости пропускает nested-вызов
+		// Nested-вызов минует серверный middleware — считаем его явно (фактический вызов тула).
+		// Сам мета-тул call_insales_tool не тарифицируется: счётчик только здесь.
+		nested := usageMiddleware(st.Handler)
 		if isWrite {
 			// nested dispatch bypasses server middleware — audit write tools explicitly
-			res, err := st.Handler(ctx, sub)
+			res, err := nested(ctx, sub)
 			action, ok := "call", true
 			if err != nil || (res != nil && res.IsError) {
 				action, ok = "error", false
@@ -522,6 +565,6 @@ func callInSalesToolHandler(s *server.MCPServer, auditRepo *storage.AuditReposit
 			}
 			return res, err
 		}
-		return st.Handler(ctx, sub)
+		return nested(ctx, sub)
 	}
 }

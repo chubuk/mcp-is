@@ -13,7 +13,7 @@ test:
 
 # TEST_DB_URL обязателен для storage-тестов (напр. postgres://admin:password@localhost:5432/mcp_is?sslmode=disable)
 test-integration:
-	go test -tags integration ./internal/storage/... ./internal/mcp/... -count=1
+	go test -tags integration ./internal/storage/... ./internal/mcp/... ./internal/auth/... -count=1
 
 docker-up:
 	docker compose up -d --build

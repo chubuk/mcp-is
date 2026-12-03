@@ -155,3 +155,35 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     PRIMARY KEY (ai_key_id, key)
 );
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys(created_at);
+
+-- Миграция v0.13.0 - Тарифы и оплата (plans, счётчики вызовов, триал)
+CREATE TABLE IF NOT EXISTS plans (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT UNIQUE NOT NULL,
+    price INTEGER NOT NULL,
+    monthly_limit INTEGER NOT NULL,
+    allowed_tools TEXT DEFAULT '',
+    is_default BOOLEAN DEFAULT FALSE,
+    sort_order INTEGER DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan_id UUID REFERENCES plans(id);
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS next_plan_id UUID REFERENCES plans(id);
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS trial_used BOOLEAN DEFAULT FALSE;
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS trial_until TIMESTAMPTZ;
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS overage_used TEXT DEFAULT '';
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS clean_months INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS billing_monthly INTEGER;
+
+ALTER TABLE app_installs ADD COLUMN IF NOT EXISTS trial_used BOOLEAN DEFAULT FALSE;
+ALTER TABLE app_installs ADD COLUMN IF NOT EXISTS overage_used TEXT DEFAULT '';
+ALTER TABLE app_installs ADD COLUMN IF NOT EXISTS clean_months INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS usage_counters (
+    insales_id TEXT NOT NULL,
+    month TEXT NOT NULL,
+    calls BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (insales_id, month)
+);

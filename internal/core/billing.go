@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/chubuk/mcp-is/internal/storage"
@@ -92,6 +93,20 @@ func BillingTTL(status string, until *time.Time, now time.Time) time.Duration {
 		return billingTTLFast
 	}
 	return billingTTLActive
+}
+
+// BillingMonthly — единый доступ к глобальной цене подписки: server_settings
+// billing_monthly с env-фолбэком (ранее дублировался в трёх местах). 0 = billing выключен.
+func BillingMonthly(s SettingsGetter, envFallback int) int {
+	if s == nil {
+		return envFallback
+	}
+	v := s.GetDefault("billing_monthly", strconv.Itoa(envFallback))
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return envFallback
+	}
+	return n
 }
 
 // NeedsBillingRefresh reports whether the cached billing state is stale enough

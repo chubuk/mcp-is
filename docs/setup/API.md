@@ -342,6 +342,44 @@ InSales или app-mode выключен). SPA использует его дл�
 
 Удалить магазин.
 
+### Тарифы и оплата (InSales billing)
+
+#### GET /api/plans (публичный)
+
+Прайс-лист тарифов. Ответ (200):
+```json
+[
+  { "id": "uuid", "name": "Старт", "price": 990, "monthly_limit": 1000,
+    "allowed_tools": "", "is_default": true, "sort_order": 1 }
+]
+```
+`price=0` — биллинг отключён; `monthly_limit=0` — безлимит; `allowed_tools` —
+CSV имён инструментов/префиксов со `*` (пусто = все).
+
+#### GET /api/shops/:id/plan (JWT, владелец)
+
+Состояние тарифа магазина: `plan`, `next_plan` (отложенный переход),
+`used`/`month` (счётчик вызовов), `overage_used`/`clean_months` (переполоса),
+`trial_used`/`trial_until`, `billing: {status, until, pay_url}`.
+
+#### POST /api/shops/:id/plan (JWT, владелец)
+
+Сменить тариф: `{"plan_id": "uuid"}`. Переход доступен в любой день; полная
+смена (цена+лимит+инструменты) — с даты следующего платежа (`paid_till`),
+применяет reconcile-воркер. Ответ: `{status: "immediate"|"deferred", plan,
+note, confirmation_url?, applies_at?}`. `confirmation_url` — когда создан
+новый счёт и нужно подтверждение в админке InSales. Переход на тариф с
+`price=0` запрещён (400).
+
+### Админ: тарифы (JWT + admin/super_admin)
+
+- `GET /api/admin/plans` — список (аналог публичного).
+- `POST /api/admin/plans` — создать `{name, price, monthly_limit, allowed_tools, is_default, sort_order}`.
+- `PUT /api/admin/plans/:id` — изменить (не перепевыставляет активные charge: новая цена попадает в счёт при следующем создании/смене тарифа).
+- `DELETE /api/admin/plans/:id` — удалить (409, если тариф назначен магазинам; дефолтный не удаляется).
+- `POST /api/admin/trials/reset` — сброс триала `{"insales_id": "..."}` (только для неоплаченных; один триал на insales_id).
+- `GET /api/admin/billing/stale` — магазины с расхождением суммы действующего charge и цены тарифа.
+
 ### Управление AI-ключами (требуется JWT)
 
 #### POST /api/ai-keys
@@ -873,7 +911,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "0.20.0"
+      "version": "1.0.0"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }

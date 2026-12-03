@@ -34,6 +34,7 @@ const Shops = {
                             <div style="display:flex;gap:4px;flex-wrap:nowrap">
                                 <button class="btn btn--ghost btn--sm" onclick="Shops.edit('${esc(s.id)}')">✏️ Ред.</button>
                                 <button class="btn btn--ghost btn--sm" onclick="Shops.checkAccess('${esc(s.id)}')">🔍 Проверить доступы</button>
+                                <button class="btn btn--ghost btn--sm" onclick="Plans.showShopModal('${esc(s.id)}')">💳 Тариф</button>
                                 <button class="btn btn--danger btn--sm" onclick="Shops.delete('${esc(s.id)}')">🗑️ Удалить</button>
                             </div>
                         </td>
@@ -158,6 +159,14 @@ const Shops = {
                     <div class="card__title">Права доступа ключа магазина</div>
                     <div id="commands-result"></div>
                     <button class="btn btn--ghost" onclick="document.getElementById('commands-modal').style.display='none'">✖️ Закрыть</button>
+                </div>
+            </div>
+
+            <div id="plan-modal" style="display:none">
+                <div class="card">
+                    <div class="card__title">Тариф и оплата</div>
+                    <div id="plan-modal-result"></div>
+                    <button class="btn btn--ghost" onclick="Plans.closeShopModal()">✖️ Закрыть</button>
                 </div>
             </div>
 

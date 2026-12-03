@@ -370,6 +370,15 @@ func (m *mockShopRepo) UpdateBillingStatus(id, status string, until *time.Time, 
 	return fmt.Errorf("not found")
 }
 
+func (m *mockShopRepo) UpdateChargeMonthly(id string, monthly int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.shops[id]; ok {
+		return nil
+	}
+	return fmt.Errorf("not found")
+}
+
 func (m *mockShopRepo) UpdateCapabilities(id, capabilitiesJSON string, checkedAt *time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -600,6 +609,18 @@ func (m *mockAppInstallRepo) GetByInsalesID(insalesID string) (*storage.AppInsta
 	if a, ok := m.installs[insalesID]; ok {
 		cp := *a
 		return &cp, nil
+	}
+	return nil, fmt.Errorf("not found")
+}
+
+func (m *mockAppInstallRepo) GetByShopID(shopID string) (*storage.AppInstall, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, a := range m.installs {
+		if a.ShopID == shopID && a.Status == "installed" {
+			cp := *a
+			return &cp, nil
+		}
 	}
 	return nil, fmt.Errorf("not found")
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/chubuk/mcp-is/internal/auth"
+	"github.com/chubuk/mcp-is/internal/core"
 	"github.com/chubuk/mcp-is/internal/storage"
 )
 
@@ -24,12 +25,7 @@ func NewServerHandler(settingsRepo *storage.SettingsRepository, envBillingMonthl
 
 // billingSetting returns the effective monthly price: saved setting or env default.
 func (h *ServerHandler) billingSetting() int {
-	v := h.settingsRepo.GetDefault("billing_monthly", strconv.Itoa(h.envBillingMonthly))
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 {
-		return h.envBillingMonthly
-	}
-	return n
+	return core.BillingMonthly(h.settingsRepo, h.envBillingMonthly)
 }
 
 type ServerSettingsResponse struct {

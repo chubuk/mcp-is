@@ -34,12 +34,37 @@ const (
 	ShopReadOnlyKey         contextKey = "shop_read_only"         // is_read_only магазина (для toolFilter/диспетчера)
 	ShopDeleteDeniedKey     contextKey = "shop_delete_denied"     // is_delete_denied магазина
 	ShopPDNEnabledKey       contextKey = "shop_pdn_enabled"       // shops.pdn_enabled — принудительная защита ПДн
+	InSalesIDKey            contextKey = "insales_id"             // app_installs.insales_id магазина (якорь счётчиков/триала)
+	PlanLimitKey            contextKey = "plan_limit"             // plans.monthly_limit текущего тарифа (int64; 0 = безлимит)
+	PlanAllowedToolsKey     contextKey = "plan_allowed_tools"     // plans.allowed_tools (CSV; '' = все)
+	ShopBillingStatusKey    contextKey = "shop_billing_status"    // cached billing_status строки shops
+	BillingUntilKey         contextKey = "shop_billing_until"     // cached billing_until строки shops (*time.Time)
+	OverageUsedKey          contextKey = "shop_overage_used"      // 'YYYY-MM' последнего использования переполосы
+	CleanMonthsKey          contextKey = "shop_clean_months"      // подряд чистых оплаченных месяцев (int)
+	TrialUntilKey           contextKey = "shop_trial_until"       // shops.trial_until — активный триал = полный функционал
 )
 
 var (
 	lastKeyUpdate   = make(map[string]time.Time)
 	lastKeyUpdateMu sync.Mutex
 )
+
+// authSelectSQL — SQL авторизации MCP-ключа: ключ → shop → тариф (plan_id или
+// дефолтный) → установка (insales_id). Вынесен в константу, чтобы integration-тест
+// выполнял ровно тот же запрос, что и middleware (нулевой дрейф).
+const authSelectSQL = `SELECT k.id, k.user_id, COALESCE(k.name,''), k.pdn_enabled, COALESCE(k.shop_id::text,''),
+				       COALESCE(k.connection_name,''), COALESCE(s.name,''), COALESCE(s.shop_url,''),
+				       COALESCE(s.capabilities,''), COALESCE(k.command_policy,''),
+				       COALESCE(s.is_read_only,false), COALESCE(s.is_delete_denied,false), COALESCE(s.pdn_enabled,false),
+				       COALESCE(s.settings_snapshot,''),
+				       COALESCE(p.monthly_limit,0), COALESCE(p.allowed_tools,''),
+				       COALESCE(s.billing_status,'active'), s.billing_until,
+				       COALESCE(s.overage_used,''), COALESCE(s.clean_months,0),
+				       COALESCE(ai.insales_id,''), s.trial_until
+				 FROM ai_keys k LEFT JOIN shops s ON s.id = k.shop_id
+				 LEFT JOIN plans p ON p.id = COALESCE(s.plan_id, (SELECT id FROM plans WHERE is_default ORDER BY sort_order LIMIT 1))
+				 LEFT JOIN LATERAL (SELECT ai.insales_id FROM app_installs ai WHERE ai.shop_id = s.id AND ai.status='installed' LIMIT 1) ai ON true
+				 WHERE k.key_hash = $1`
 
 func shouldUpdateLastUsed(keyID string) bool {
 	lastKeyUpdateMu.Lock()
@@ -234,15 +259,11 @@ func APIKeyMiddleware(db *pgxpool.Pool) func(http.Handler) http.Handler {
 
 			var userID, keyID, keyName, shopID, connName, shopName, shopURL, capsJSON, policyJSON, settingsJSON string
 			var aiKeyPDN, shopReadOnly, shopDeleteDenied, shopPDN bool
-			err := db.QueryRow(r.Context(),
-				`SELECT k.id, k.user_id, COALESCE(k.name,''), k.pdn_enabled, COALESCE(k.shop_id::text,''),
-				        COALESCE(k.connection_name,''), COALESCE(s.name,''), COALESCE(s.shop_url,''),
-				        COALESCE(s.capabilities,''), COALESCE(k.command_policy,''),
-				        COALESCE(s.is_read_only,false), COALESCE(s.is_delete_denied,false), COALESCE(s.pdn_enabled,false),
-				        COALESCE(s.settings_snapshot,'')
-				 FROM ai_keys k LEFT JOIN shops s ON s.id = k.shop_id
-				 WHERE k.key_hash = $1`, keyHash,
-			).Scan(&keyID, &userID, &keyName, &aiKeyPDN, &shopID, &connName, &shopName, &shopURL, &capsJSON, &policyJSON, &shopReadOnly, &shopDeleteDenied, &shopPDN, &settingsJSON)
+			var planLimit, cleanMonths int64
+			var allowedTools, billingStatus, overageUsed, insalesID string
+			var billingUntil, trialUntil *time.Time
+			err := db.QueryRow(r.Context(), authSelectSQL, keyHash).Scan(&keyID, &userID, &keyName, &aiKeyPDN, &shopID, &connName, &shopName, &shopURL, &capsJSON, &policyJSON, &shopReadOnly, &shopDeleteDenied, &shopPDN, &settingsJSON,
+				&planLimit, &allowedTools, &billingStatus, &billingUntil, &overageUsed, &cleanMonths, &insalesID, &trialUntil)
 
 			if err != nil {
 				slog.Warn("invalid api key", "hash", keyHash[:8]+"...")
@@ -271,6 +292,19 @@ func APIKeyMiddleware(db *pgxpool.Pool) func(http.Handler) http.Handler {
 			ctx = context.WithValue(ctx, ShopReadOnlyKey, shopReadOnly)
 			ctx = context.WithValue(ctx, ShopDeleteDeniedKey, shopDeleteDenied)
 			ctx = context.WithValue(ctx, ShopPDNEnabledKey, shopPDN)
+			// Billing plan state: тариф/переполоса/якорь счётчиков (usage-middleware, toolHiddenReason).
+			ctx = context.WithValue(ctx, PlanLimitKey, planLimit)
+			ctx = context.WithValue(ctx, PlanAllowedToolsKey, allowedTools)
+			ctx = context.WithValue(ctx, ShopBillingStatusKey, billingStatus)
+			ctx = context.WithValue(ctx, BillingUntilKey, billingUntil)
+			ctx = context.WithValue(ctx, OverageUsedKey, overageUsed)
+			ctx = context.WithValue(ctx, CleanMonthsKey, cleanMonths)
+			if insalesID != "" {
+				ctx = context.WithValue(ctx, InSalesIDKey, insalesID)
+			}
+			if trialUntil != nil {
+				ctx = context.WithValue(ctx, TrialUntilKey, trialUntil)
+			}
 			// App-installed keys are bound to a shop; unbound legacy keys fail closed (ErrKeyNotBound).
 			if shopID != "" {
 				ctx = context.WithValue(ctx, ShopIDKey, shopID)
