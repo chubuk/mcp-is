@@ -92,7 +92,7 @@ const EmailAdmin = {
                                 onclick="EmailAdmin.insertVar('MCPURL')"
                                 title="Ссылка на панель MCP IS&#10;Пример: https://mcp-is.ru/">{{MCPURL}}</button>
                         </div>
-                        <div id="tpl-quill" style="background:#fff;min-height:220px"></div>
+                        <div id="tpl-quill" style="min-height:220px"></div>
                         <textarea id="tpl-html" class="form-control" rows="12" style="display:none;font-family:monospace"></textarea>
                         <textarea id="tpl-text" class="form-control" rows="10" style="display:none;font-family:monospace"></textarea>
                     </div>
