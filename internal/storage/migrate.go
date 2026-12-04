@@ -120,6 +120,16 @@ func RunMigrations(pool *pgxpool.Pool) {
 			calls BIGINT NOT NULL DEFAULT 0,
 			PRIMARY KEY (insales_id, month)
 		)`,
+		// v1.1.0 — настройка функционала тарифов (лимит ИИ-ключей, ПДн-замок)
+		`ALTER TABLE plans ADD COLUMN IF NOT EXISTS max_ai_keys INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE plans ADD COLUMN IF NOT EXISTS pdn_lock BOOLEAN NOT NULL DEFAULT FALSE`,
+		// Бэкфилл сида: якорь is_default и пустой allowed_tools — админские правки не перезаписываем.
+		`UPDATE plans SET max_ai_keys = 3, pdn_lock = TRUE,
+			allowed_tools = 'class:read,group:catalog:write,group:orders:write,group:clients:write',
+			updated_at = NOW()
+		 WHERE is_default AND allowed_tools = ''`,
+		// v1.1.0 — компед-пользователи (отмена проверки оплаты тарифа админом)
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_exempt BOOLEAN NOT NULL DEFAULT FALSE`,
 	}
 
 	for i, migration := range migrations {
@@ -137,6 +147,18 @@ func RunMigrations(pool *pgxpool.Pool) {
 		if err != nil {
 			slog.Debug("migrations.sql already applied or error", "error", err)
 		}
+	}
+
+	// Fail-fast: колонки планов читает authSelectSQL на каждом MCP-вызове. Миграции
+	// non-fatal, но упавший ALTER означал бы 401 на все ключи с одной строкой в логе —
+	// сервер обязан не стартовать.
+	var maxKeys int
+	var anyLock bool
+	if err := pool.QueryRow(context.Background(),
+		`SELECT COALESCE(MAX(max_ai_keys),0), COALESCE(BOOL_OR(pdn_lock),false) FROM plans`,
+	).Scan(&maxKeys, &anyLock); err != nil {
+		slog.Error("plans columns missing after migrations — aborting startup", "error", err)
+		os.Exit(1)
 	}
 
 	slog.Info("database migrations completed")

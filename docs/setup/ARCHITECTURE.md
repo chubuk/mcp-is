@@ -83,6 +83,8 @@
 - **AccountManager** — выбор магазина, read-only enforcement
 - **BillingService** — тарифы/подписка: SwitchPlan (state machine singleton charge: живой — только PUT, pending/blocked — DELETE+POST), EnsureTrial (7 дней, один на insales_id), ResetTrial (только неоплаченные), ShopPlanInfo
 - **UsageService** — счётчик вызовов инструментов на месяц (якорь insales_id): hot path = mutex-инкремент в памяти, bulk-flush в `usage_counters` раз в 10с; месячный лимит тарифа + переполоса +20% (после использования — следующий период без неё, восстановление после 1 чистого оплаченного месяца)
+- **Компед-пользователи** — `users.billing_exempt` (админ-переключатель): магазины пользователя проходят биллинг-гейт без оплаты и без создания charge (EnsureTrial/SwitchPlan/ensureRecurringCharge/syncBilling пропускают, reconcile их не проверяет), тариф и лимиты сохраняются; включение сбрасывает статусы магазинов и next_plan_id (аудит в лог). Снятие — при следующем входе создаётся счёт как у всех.
+- **Функционал тарифа (plans)** — помимо цены/лимита: `max_ai_keys` (лимит ИИ-ключей на магазин, проверка при создании; 0 = безлимит), `pdn_lock` (защита ПДн принудительно: effective-PDN = `shops.pdn_enabled || plans.pdn_lock` считается одной точкой в APIKeyMiddleware, тумблер магазина блокируется — Update с false → 409, на Create замок форсирует true), `allowed_tools` (грамматика `class:`/`group:` токенов поверх точных имён/префиксов — `mcp.PlanAllowsTool`, применяется единым предикатом `visibilityReason` к tools/list, вызовам, nested call_insales_tool и search_insales_tools; группа `service` всегда доступна; триал обходит лимит и наборы, но не `pdn_lock`). Тариф перечитывается на каждый вызов — правки админа и смена тарифа действуют мгновенно.
 - **Reconciler** — фоновая сверка подписок порциями (по умолчанию 50×2мин ≈ 36k/сутки на 8000 магазинов, ≤5 параллельно): суточная правда по charge, применение отложенных переходов `next_plan_id` при paid_till, месячный rollover переполосы, чистка счётчиков
 - **Context propagation** — shop_name, key_name, shop_url в контексте
 
@@ -155,7 +157,7 @@ Tool filtering (tools/list возвращает только read-команды
 
 ```bash
 # Установка
-sudo dpkg -i mcp-is_1.0.0_amd64.deb
+sudo dpkg -i mcp-is_1.1.0_amd64.deb
 sudo nano /etc/mcp-is/.env
 sudo systemctl start mcp-is
 ```

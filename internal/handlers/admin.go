@@ -25,16 +25,17 @@ func NewAdminHandler(userRepo storage.UserRepositoryInterface, shopRepo storage.
 }
 
 type UserResponse struct {
-	ID        string `json:"id"`
-	Nickname  string `json:"nickname"`
-	Email     string `json:"email"`
-	Phone     string `json:"phone"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Role      string `json:"role"`
-	IsActive  bool   `json:"is_active"`
-	CreatedAt string `json:"created_at,omitempty"`
-	Error     string `json:"error,omitempty"`
+	ID            string `json:"id"`
+	Nickname      string `json:"nickname"`
+	Email         string `json:"email"`
+	Phone         string `json:"phone"`
+	FirstName     string `json:"first_name"`
+	LastName      string `json:"last_name"`
+	Role          string `json:"role"`
+	IsActive      bool   `json:"is_active"`
+	BillingExempt bool   `json:"billing_exempt"` // оплата не требуется (компед)
+	CreatedAt     string `json:"created_at,omitempty"`
+	Error         string `json:"error,omitempty"`
 }
 
 type RoleRequest struct {
@@ -102,8 +103,9 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		perPage = 20
 	}
 	query := r.URL.Query().Get("q")
+	exemptOnly := r.URL.Query().Get("exempt") == "1" || r.URL.Query().Get("exempt") == "true"
 
-	users, total, err := h.userRepo.ListFiltered(page, perPage, query)
+	users, total, err := h.userRepo.ListFiltered(page, perPage, query, exemptOnly)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
 		return
@@ -114,7 +116,7 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		result[i] = UserResponse{
 			ID: u.ID, Nickname: u.Nickname, Email: u.Email, Phone: u.Phone,
 			FirstName: u.FirstName, LastName: u.LastName, Role: u.Role,
-			IsActive: u.IsActive, CreatedAt: u.CreatedAt,
+			IsActive: u.IsActive, BillingExempt: u.BillingExempt, CreatedAt: u.CreatedAt,
 		}
 	}
 
@@ -138,8 +140,56 @@ func (h *AdminHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, UserResponse{
 		ID: user.ID, Nickname: user.Nickname, Email: user.Email, Phone: user.Phone,
 		FirstName: user.FirstName, LastName: user.LastName, Role: user.Role,
-		IsActive: user.IsActive, CreatedAt: user.CreatedAt,
+		IsActive: user.IsActive, BillingExempt: user.BillingExempt, CreatedAt: user.CreatedAt,
 	})
+}
+
+// UpdateBillingExempt включает/выключает пользователю компед-режим (оплата не
+// требуется). Включение сбрасывает статусы магазинов и отложенные переходы:
+// иначе зависший next_plan_id перебил бы тариф после снятия флага (critic-2).
+func (h *AdminHandler) UpdateBillingExempt(w http.ResponseWriter, r *http.Request) {
+	targetID := r.PathValue("id")
+	callerID := r.Context().Value(auth.UserIDKey).(string)
+	callerRole, _ := r.Context().Value(auth.RoleKey).(string)
+	if callerRole != "admin" && callerRole != "super_admin" {
+		writeJSON(w, http.StatusForbidden, UserResponse{Error: "insufficient permissions"})
+		return
+	}
+
+	target, err := h.userRepo.GetByID(targetID)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, UserResponse{Error: "user not found"})
+		return
+	}
+	if target.Role == "super_admin" {
+		writeJSON(w, http.StatusForbidden, UserResponse{Error: "cannot change super_admin billing exemption"})
+		return
+	}
+	if targetID == callerID {
+		writeJSON(w, http.StatusForbidden, UserResponse{Error: "cannot change your own billing exemption"})
+		return
+	}
+
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, UserResponse{Error: "invalid request body"})
+		return
+	}
+
+	if err := h.userRepo.SetBillingExempt(r.Context(), targetID, req.Enabled); err != nil {
+		writeJSON(w, http.StatusInternalServerError, UserResponse{Error: "failed to update billing exemption"})
+		return
+	}
+	if req.Enabled {
+		if err := h.shopRepo.ResetBillingState(r.Context(), targetID); err != nil {
+			writeJSON(w, http.StatusInternalServerError, UserResponse{Error: "failed to reset shop billing state"})
+			return
+		}
+	}
+	slog.Info("billing exemption updated", "target", targetID, "enabled", req.Enabled, "by", callerID)
+	writeJSON(w, http.StatusOK, UserResponse{ID: targetID, BillingExempt: req.Enabled})
 }
 
 func (h *AdminHandler) UpdateRole(w http.ResponseWriter, r *http.Request) {

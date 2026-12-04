@@ -1,14 +1,16 @@
 const Admin = {
     _usersPage: 1,
     _usersQuery: '',
+    _usersExemptOnly: false,
     _usersDebounce: null,
 
     async renderUsers(page, perPage) {
         page = page || 1;
         perPage = perPage || getPerPage();
         const q = this._usersQuery || '';
+        const exempt = this._usersExemptOnly ? '&exempt=1' : '';
 
-        const res = await API.get(`/api/admin/users?page=${page}&per_page=${perPage}&q=${encodeURIComponent(q)}`);
+        const res = await API.get(`/api/admin/users?page=${page}&per_page=${perPage}&q=${encodeURIComponent(q)}${exempt}`);
         const data = (res && res.ok) ? res.data : { items: [], total: 0, page: 1, per_page: perPage };
         const users = data.items || [];
         const total = data.total || 0;
@@ -24,13 +26,16 @@ const Admin = {
                 const statusBadge = u.is_active
                     ? '<span style="color:var(--success,#27ae60)">Активен</span>'
                     : '<span style="color:var(--danger,#e74c3c)">Заблокирован</span>';
+                const exemptBadge = u.billing_exempt
+                    ? '<br><span style="color:var(--success,#27ae60);font-weight:600">Без оплаты 🟢</span>'
+                    : '';
 
                 rows += `
                     <tr>
                         <td data-label="Никнейм">${esc(u.nickname)}</td>
                         <td data-label="Email">${esc(u.email || '—')}</td>
                         <td data-label="Роль">${roleBadge}</td>
-                        <td data-label="Статус">${statusBadge}</td>
+                        <td data-label="Статус">${statusBadge}${exemptBadge}</td>
                         <td data-label="Создан">${esc(u.created_at ? u.created_at.split('T')[0] : '—')}</td>
                         <td data-label="">
                             <button class="btn btn--ghost btn--sm" onclick="App.navigate('/admin/users/${esc(u.id)}')">👁️ Подробнее</button>
@@ -84,6 +89,10 @@ const Admin = {
             <div class="search-box">
                 <input type="text" id="user-search" placeholder="Поиск по никнейму, email, телефону, ФИО..." 
                        value="${esc(this._usersQuery)}" oninput="Admin.onUserSearch(this.value)">
+                <label style="white-space:nowrap;margin-left:12px;font-size:13px">
+                    <input type="checkbox" id="user-exempt-filter" ${this._usersExemptOnly ? 'checked' : ''} onchange="Admin.onExemptFilter(this.checked)">
+                    Только без оплаты
+                </label>
             </div>
             <div class="card">
                 <div class="table-wrap">
@@ -103,6 +112,15 @@ const Admin = {
                 </div>
                 ${pagination}
             </div>`;
+    },
+
+    onExemptFilter(on) {
+        this._usersExemptOnly = !!on;
+        this._usersPage = 1;
+        this.renderUsers(1, getPerPage()).then(html => {
+            // eslint-disable-next-line no-unsanitized/property -- шаблон собственной render-функции
+            document.getElementById('app').innerHTML = html;
+        });
     },
 
     onUserSearch(value) {
@@ -166,6 +184,11 @@ const Admin = {
                 actions += `
                     <button class="btn btn--ghost btn--sm" onclick="Admin.unblockUser('${esc(u.id)}')">🔓 Разблокировать</button>`;
             }
+            if (myRole === 'super_admin' || myRole === 'admin') {
+                actions += u.billing_exempt
+                    ? `<button class="btn btn--ghost btn--sm" onclick="Admin.toggleBillingExempt('${esc(u.id)}', false)">💳 Вернуть оплату</button>`
+                    : `<button class="btn btn--ghost btn--sm" onclick="Admin.toggleBillingExempt('${esc(u.id)}', true)">🟢 Отменить оплату</button>`;
+            }
         } else if (isMe) {
             actions = '<span style="color:var(--muted,#707070);font-size:13px">Вы не можете изменить свой профиль через админку</span>';
         } else {
@@ -192,6 +215,7 @@ const Admin = {
                     <tr><td><strong>Фамилия</strong></td><td>${esc(u.last_name || '—')}</td></tr>
                     <tr><td><strong>Роль</strong></td><td>${esc(u.role)}</td></tr>
                     <tr><td><strong>Статус</strong></td><td>${u.is_active ? 'Активен' : 'Заблокирован'}</td></tr>
+                    <tr><td><strong>Оплата</strong></td><td>${u.billing_exempt ? '<span style="color:var(--success,#27ae60);font-weight:600">Не требуется (компед)</span>' : 'По тарифу'}</td></tr>
                     <tr><td><strong>Создан</strong></td><td>${esc(u.created_at || '—')}</td></tr>
                 </table>
                 </div>
@@ -202,8 +226,7 @@ const Admin = {
             </div>`;
     },
 
-    async changeRole(id, newRole) {
-        if (!confirm('Изменить роль пользователя?')) return;
+    async changeRole(id, newRole) {        if (!confirm('Изменить роль пользователя?')) return;
         const res = await API.put('/api/admin/users/' + id + '/role', { role: newRole });
         if (res && res.ok) {
             App.navigate('/admin/users/' + id);
@@ -225,6 +248,22 @@ const Admin = {
     async unblockUser(id) {
         if (!confirm('Разблокировать пользователя?')) return;
         const res = await API.put('/api/admin/users/' + id + '/status', { is_active: true });
+        if (res && res.ok) {
+            App.navigate('/admin/users/' + id);
+        } else {
+            alert('Ошибка: ' + (res ? res.data.error : 'Сервер недоступен'));
+        }
+    },
+
+    // Компед-режим: пользователь пользуется приложением бесплатно по своему тарифу
+    // (лимиты/наборы/ПДн-замок остаются). Снятие флага — при следующем входе
+    // владельца создастся счёт (триал, если не использован).
+    async toggleBillingExempt(id, enable) {
+        const msg = enable
+            ? 'Отменить проверку оплаты для этого пользователя? Тариф и лимиты сохранятся, счёт в InSales создаваться не будет.'
+            : 'Вернуть оплату? При следующем входе владельца магазина будет создан счёт InSales (триал 7 дней, если триал не использован).';
+        if (!confirm(msg)) return;
+        const res = await API.put('/api/admin/users/' + id + '/billing-exempt', { enabled: enable });
         if (res && res.ok) {
             App.navigate('/admin/users/' + id);
         } else {

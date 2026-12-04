@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -14,14 +15,22 @@ import (
 	"github.com/chubuk/mcp-is/internal/storage"
 )
 
+// shopPlanSource — тариф магазина для лимитов и ПДн-замков (*storage.PlanRepository;
+// в тестах подменяется фейком).
+type shopPlanSource interface {
+	PlanForShop(ctx context.Context, shopID string) (*storage.Plan, error)
+	PDNLockByUser(ctx context.Context, userID string) (map[string]bool, error)
+}
+
 type AIKeyHandler struct {
 	keyRepo  storage.AIKeyRepositoryInterface
 	shopRepo storage.ShopRepositoryInterface
+	plans    shopPlanSource
 	maxKeys  int // manual creation quota (0 = unlimited)
 }
 
-func NewAIKeyHandler(keyRepo storage.AIKeyRepositoryInterface, shopRepo storage.ShopRepositoryInterface, maxKeys int) *AIKeyHandler {
-	return &AIKeyHandler{keyRepo: keyRepo, shopRepo: shopRepo, maxKeys: maxKeys}
+func NewAIKeyHandler(keyRepo storage.AIKeyRepositoryInterface, shopRepo storage.ShopRepositoryInterface, plans shopPlanSource, maxKeys int) *AIKeyHandler {
+	return &AIKeyHandler{keyRepo: keyRepo, shopRepo: shopRepo, plans: plans, maxKeys: maxKeys}
 }
 
 // AIKeyRequest is a merge-patch: nil fields are left unchanged.
@@ -140,6 +149,19 @@ func (h *AIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, AIKeyResponse{Error: err.Error()})
 		return
+	}
+
+	// Лимит ИИ-ключей тарифа магазина (plans.max_ai_keys; 0 = безлимит).
+	// Ошибка lookup'а не блокирует создание (fail-open), но пишется в лог.
+	if h.plans != nil {
+		if plan, err := h.plans.PlanForShop(r.Context(), shopID); err == nil && plan.MaxAIKeys > 0 {
+			if n, err := h.keyRepo.CountByShop(r.Context(), shopID); err == nil && n >= plan.MaxAIKeys {
+				writeJSON(w, http.StatusForbidden, AIKeyResponse{Error: fmt.Sprintf(
+					"Достигнут лимит ИИ-ключей тарифа «%s» (%d на магазин). Удалите неиспользуемый ключ или перейдите на старший тариф.",
+					plan.Name, plan.MaxAIKeys)})
+				return
+			}
+		}
 	}
 
 	reqName := ""

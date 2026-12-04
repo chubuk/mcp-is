@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/chubuk/mcp-is/internal/auth"
+	"github.com/chubuk/mcp-is/internal/mcp"
 	"github.com/chubuk/mcp-is/internal/service"
 	"github.com/chubuk/mcp-is/internal/storage"
 )
@@ -37,13 +38,15 @@ type planDTO struct {
 	Name         string `json:"name"`
 	Price        int    `json:"price"`         // ₽/мес; 0 = billing отключён
 	MonthlyLimit int    `json:"monthly_limit"` // 0 = безлимит
-	AllowedTools string `json:"allowed_tools"` // CSV; '' = все
+	MaxAIKeys    int    `json:"max_ai_keys"`   // лимит ИИ-ключей на магазин; 0 = безлимит
+	PDNLock      bool   `json:"pdn_lock"`      // ПДн-защита включена принудительно
+	AllowedTools string `json:"allowed_tools"` // CSV; '' = все; токены group:/class:
 	IsDefault    bool   `json:"is_default"`
 	SortOrder    int    `json:"sort_order"`
 }
 
 func toPlanDTO(p *storage.Plan) planDTO {
-	return planDTO{ID: p.ID, Name: p.Name, Price: p.Price, MonthlyLimit: p.MonthlyLimit, AllowedTools: p.AllowedTools, IsDefault: p.IsDefault, SortOrder: p.SortOrder}
+	return planDTO{ID: p.ID, Name: p.Name, Price: p.Price, MonthlyLimit: p.MonthlyLimit, MaxAIKeys: p.MaxAIKeys, PDNLock: p.PDNLock, AllowedTools: p.AllowedTools, IsDefault: p.IsDefault, SortOrder: p.SortOrder}
 }
 
 // ListPublic handles GET /api/plans — прайс без авторизации (лендинг/SPA до логина).
@@ -69,6 +72,8 @@ type planRequest struct {
 	Name         *string `json:"name,omitempty"`
 	Price        *int    `json:"price,omitempty"`
 	MonthlyLimit *int    `json:"monthly_limit,omitempty"`
+	MaxAIKeys    *int    `json:"max_ai_keys,omitempty"`
+	PDNLock      *bool   `json:"pdn_lock,omitempty"`
 	AllowedTools *string `json:"allowed_tools,omitempty"`
 	IsDefault    *bool   `json:"is_default,omitempty"`
 	SortOrder    *int    `json:"sort_order,omitempty"`
@@ -80,6 +85,14 @@ func (h *PlanHandler) validate(req *planRequest) string {
 	}
 	if req.MonthlyLimit != nil && *req.MonthlyLimit < 0 {
 		return "лимит не может быть отрицательным"
+	}
+	if req.MaxAIKeys != nil && *req.MaxAIKeys < 0 {
+		return "лимит ИИ-ключей не может быть отрицательным (0 = безлимит)"
+	}
+	if req.AllowedTools != nil {
+		if err := mcp.ValidateToolTokens(*req.AllowedTools); err != nil {
+			return err.Error()
+		}
 	}
 	if req.Name != nil && *req.Name == "" {
 		return "название обязательно"
@@ -102,6 +115,8 @@ func (h *PlanHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Name:         *req.Name,
 		Price:        derefInt(req.Price, 0),
 		MonthlyLimit: derefInt(req.MonthlyLimit, 0),
+		MaxAIKeys:    derefInt(req.MaxAIKeys, 0),
+		PDNLock:      derefBool(req.PDNLock, false),
 		AllowedTools: derefStr(req.AllowedTools),
 		IsDefault:    derefBool(req.IsDefault, false),
 		SortOrder:    derefInt(req.SortOrder, 100),
@@ -148,6 +163,12 @@ func (h *PlanHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.MonthlyLimit != nil {
 		p.MonthlyLimit = *req.MonthlyLimit
+	}
+	if req.MaxAIKeys != nil {
+		p.MaxAIKeys = *req.MaxAIKeys
+	}
+	if req.PDNLock != nil {
+		p.PDNLock = *req.PDNLock
 	}
 	if req.AllowedTools != nil {
 		p.AllowedTools = *req.AllowedTools

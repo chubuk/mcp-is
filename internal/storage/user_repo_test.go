@@ -135,7 +135,7 @@ func TestUserRepo_ListFiltered_NoQuery(t *testing.T) {
 	repo.Create("beta", "b@test.com", "", "", "", "h")
 	repo.Create("gamma", "c@test.com", "", "", "", "h")
 
-	users, total, err := repo.ListFiltered(1, 10, "")
+	users, total, err := repo.ListFiltered(1, 10, "", false)
 	if err != nil {
 		t.Fatalf("ListFiltered failed: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestUserRepo_ListFiltered_WithQuery(t *testing.T) {
 	repo.Create("petr", "petr@test.com", "+79994445566", "Petr", "Ivanov", "h")
 	repo.Create("sidor", "sidor@test.com", "", "Sidor", "Sidorov", "h")
 
-	users, total, err := repo.ListFiltered(1, 10, "ivan")
+	users, total, err := repo.ListFiltered(1, 10, "ivan", false)
 	if err != nil {
 		t.Fatalf("ListFiltered failed: %v", err)
 	}
@@ -175,7 +175,7 @@ func TestUserRepo_ListFiltered_Pagination(t *testing.T) {
 		repo.Create(fmt.Sprintf("page%d", i), fmt.Sprintf("p%d@test.com", i), "", "", "", "h")
 	}
 
-	page1, total, _ := repo.ListFiltered(1, 2, "")
+	page1, total, _ := repo.ListFiltered(1, 2, "", false)
 	if total != 5 {
 		t.Errorf("expected total 5, got %d", total)
 	}
@@ -183,12 +183,12 @@ func TestUserRepo_ListFiltered_Pagination(t *testing.T) {
 		t.Errorf("expected 2 users on page 1, got %d", len(page1))
 	}
 
-	page2, _, _ := repo.ListFiltered(2, 2, "")
+	page2, _, _ := repo.ListFiltered(2, 2, "", false)
 	if len(page2) != 2 {
 		t.Errorf("expected 2 users on page 2, got %d", len(page2))
 	}
 
-	page3, _, _ := repo.ListFiltered(3, 2, "")
+	page3, _, _ := repo.ListFiltered(3, 2, "", false)
 	if len(page3) != 1 {
 		t.Errorf("expected 1 user on page 3, got %d", len(page3))
 	}
@@ -201,7 +201,7 @@ func TestUserRepo_ListFiltered_SearchByPhone(t *testing.T) {
 	repo.Create("user1", "", "+79991234567", "", "", "h")
 	repo.Create("user2", "", "+79998765432", "", "", "h")
 
-	users, total, _ := repo.ListFiltered(1, 10, "123")
+	users, total, _ := repo.ListFiltered(1, 10, "123", false)
 	if total != 1 {
 		t.Errorf("expected 1 user by phone search, got %d", total)
 	}

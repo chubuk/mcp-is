@@ -103,12 +103,15 @@ func (m *mockUserRepo) ListAll() ([]storage.User, error) {
 	return users, nil
 }
 
-func (m *mockUserRepo) ListFiltered(page, perPage int, query string) ([]storage.User, int, error) {
+func (m *mockUserRepo) ListFiltered(page, perPage int, query string, exemptOnly bool) ([]storage.User, int, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
 	var filtered []storage.User
 	for _, u := range m.users {
+		if exemptOnly && !u.BillingExempt {
+			continue
+		}
 		if query == "" ||
 			strings.Contains(strings.ToLower(u.Nickname), strings.ToLower(query)) ||
 			strings.Contains(strings.ToLower(u.Email), strings.ToLower(query)) ||
@@ -149,6 +152,17 @@ func (m *mockUserRepo) UpdateStatus(id string, isActive bool) error {
 
 	if u, ok := m.users[id]; ok {
 		u.IsActive = isActive
+		return nil
+	}
+	return fmt.Errorf("not found")
+}
+
+func (m *mockUserRepo) SetBillingExempt(ctx context.Context, id string, exempt bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if u, ok := m.users[id]; ok {
+		u.BillingExempt = exempt
 		return nil
 	}
 	return fmt.Errorf("not found")
@@ -233,6 +247,22 @@ func (m *mockUserRepo) CleanExpiredResetTokens() error {
 	defer m.mu.Unlock()
 	m.cleanExpiredCalls++
 	return nil
+}
+
+// fixedPlanSource — фейк тарифа для хендлер-тестов (ПДн-замок, лимит ключей).
+type fixedPlanSource struct {
+	plan *storage.Plan
+}
+
+func (f *fixedPlanSource) PlanForShop(ctx context.Context, shopID string) (*storage.Plan, error) {
+	if f.plan == nil {
+		return &storage.Plan{Name: "Старт"}, nil
+	}
+	return f.plan, nil
+}
+
+func (f *fixedPlanSource) PDNLockByUser(ctx context.Context, userID string) (map[string]bool, error) {
+	return map[string]bool{}, nil
 }
 
 type mockShopRepo struct {
@@ -391,6 +421,17 @@ func (m *mockShopRepo) UpdateCapabilities(id, capabilitiesJSON string, checkedAt
 	return fmt.Errorf("not found")
 }
 
+func (m *mockShopRepo) ResetBillingState(ctx context.Context, userID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.shops {
+		if s.UserID == userID {
+			s.BillingStatus = "active"
+		}
+	}
+	return nil
+}
+
 func (m *mockShopRepo) UpdateSettingsSnapshot(id, settingsJSON string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -422,6 +463,18 @@ func newMockAIKeyRepo() *mockAIKeyRepo {
 
 func (m *mockAIKeyRepo) Create(userID, keyHash, name string) (*storage.AIKey, error) {
 	return m.CreateForShop(userID, "", keyHash, name)
+}
+
+func (m *mockAIKeyRepo) CountByShop(ctx context.Context, shopID string) (int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	n := 0
+	for _, k := range m.keys {
+		if k.ShopID == shopID {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *mockAIKeyRepo) CreateForShop(userID, shopID, keyHash, name string) (*storage.AIKey, error) {

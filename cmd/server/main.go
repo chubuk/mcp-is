@@ -106,18 +106,20 @@ func main() {
 	emailAdmin := handlers.NewEmailAdminHandler(tplRepo, settingsRepo, emailSvc, aesCipher)
 
 	authHandler := handlers.NewAuthHandler(userRepo, jwtMgr, emailSvc, cfg.RegistrationEnabled)
-	shopHandler := handlers.NewShopHandler(shopRepo, aiKeyRepo, aesCipher, mcpServer, cfg.MaxShopsPerUser)
-	aiKeyHandler := handlers.NewAIKeyHandler(aiKeyRepo, shopRepo, cfg.MaxAIKeysPerUser)
+
+	// Тарифы и счётчики вызовов: seed тарифной сетки (DO NOTHING — правки админа
+	// переживают рестарт), бэкфилл plan_id, счётчик вызовов (батч-флаш в БД).
+	planRepo := storage.NewPlanRepository(pool)
+	usageRepo := storage.NewUsageRepository(pool)
+
+	shopHandler := handlers.NewShopHandler(shopRepo, aiKeyRepo, aesCipher, mcpServer, planRepo, cfg.MaxShopsPerUser)
+	aiKeyHandler := handlers.NewAIKeyHandler(aiKeyRepo, shopRepo, planRepo, cfg.MaxAIKeysPerUser)
 	adminHandler := handlers.NewAdminHandler(userRepo, shopRepo, aiKeyRepo, jwtMgr, emailSvc)
 	serverHandler := handlers.NewServerHandler(settingsRepo, cfg.BillingMonthly)
 	pdnHandler := handlers.NewPDNHandler(pool, settingsRepo)
 
 	appInstallRepo := storage.NewAppInstallRepository(pool)
 
-	// Тарифы и счётчики вызовов: seed тарифной сетки (DO NOTHING — правки админа
-	// переживают рестарт), бэкфилл plan_id, счётчик вызовов (батч-флаш в БД).
-	planRepo := storage.NewPlanRepository(pool)
-	usageRepo := storage.NewUsageRepository(pool)
 	if err := planRepo.SeedDefaults(context.Background(), cfg.BillingMonthly); err != nil {
 		slog.Warn("plan seed skipped", "error", err)
 	}
@@ -125,7 +127,7 @@ func main() {
 	defer usageSvc.Stop()
 	mcp.SetUsageService(usageSvc)
 
-	billingSvc := service.NewBillingService(planRepo, shopRepo, appInstallRepo, usageRepo, aesCipher, cfg.InSalesAppKey)
+	billingSvc := service.NewBillingService(planRepo, shopRepo, appInstallRepo, usageRepo, userRepo, aesCipher, cfg.InSalesAppKey)
 	reconciler := service.NewReconciler(pool, shopRepo, planRepo, usageRepo, aesCipher, cfg.ReconcileBatch, cfg.ReconcileEvery)
 
 	appHandler := handlers.NewAppHandler(
@@ -199,6 +201,7 @@ func main() {
 	mux.Handle("GET /api/admin/users/{id}", jwtMW(adminMW(http.HandlerFunc(adminHandler.GetUser))))
 	mux.Handle("PUT /api/admin/users/{id}/role", jwtMW(auth.RequireRole("super_admin")(http.HandlerFunc(adminHandler.UpdateRole))))
 	mux.Handle("PUT /api/admin/users/{id}/status", jwtMW(adminMW(http.HandlerFunc(adminHandler.UpdateStatus))))
+	mux.Handle("PUT /api/admin/users/{id}/billing-exempt", jwtMW(adminMW(http.HandlerFunc(adminHandler.UpdateBillingExempt))))
 	mux.Handle("DELETE /api/admin/users/{id}", jwtMW(adminMW(http.HandlerFunc(adminHandler.DeleteUser))))
 	mux.Handle("GET /api/admin/stats", jwtMW(adminMW(http.HandlerFunc(adminHandler.Stats))))
 	mux.Handle("POST /api/admin/users/{id}/impersonate", jwtMW(adminMW(http.HandlerFunc(adminHandler.Impersonate))))

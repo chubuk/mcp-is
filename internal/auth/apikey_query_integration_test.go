@@ -19,16 +19,17 @@ func TestAPIKeyMiddlewareJoinQuery(t *testing.T) {
 	pool := setupAuthTestDB(t)
 	ctx := context.Background()
 
-	// seed: план по умолчанию (лимит/инструменты/переполоса-стейт), юзер, shop (NULL plan_id → COALESCE → дефолт), установка, ключ.
-	mustExec(t, pool, `INSERT INTO plans (name, price, monthly_limit, allowed_tools, is_default, sort_order)
-		VALUES ('AuthTest-Старт', 990, 3000, 'list_products,list_orders', TRUE, 1)
-		ON CONFLICT (name) DO UPDATE SET is_default=TRUE, monthly_limit=3000, allowed_tools=EXCLUDED.allowed_tools`)
+	// seed: план по умолчанию (лимит/ключи/ПДн-замок/инструменты/переполоса-стейт), юзер,
+	// shop (NULL plan_id → COALESCE → дефолт), установка, ключ.
+	mustExec(t, pool, `INSERT INTO plans (name, price, monthly_limit, max_ai_keys, pdn_lock, allowed_tools, is_default, sort_order)
+		VALUES ('AuthTest-Старт', 990, 3000, 2, TRUE, 'list_products,list_orders', TRUE, 1)
+		ON CONFLICT (name) DO UPDATE SET is_default=TRUE, monthly_limit=3000, max_ai_keys=2, pdn_lock=TRUE, allowed_tools=EXCLUDED.allowed_tools`)
 	var planID string
 	mustScan(t, pool, `SELECT id FROM plans WHERE name='AuthTest-Старт'`, nil, &planID)
 
 	var userID string
 	mustScan(t, pool,
-		`INSERT INTO users (nickname, password_hash) VALUES ('authjoin-tester', 'x') RETURNING id`, nil, &userID)
+		`INSERT INTO users (nickname, password_hash, billing_exempt) VALUES ('authjoin-tester', 'x', TRUE) RETURNING id`, nil, &userID)
 	var shopID string
 	mustScan(t, pool,
 		`INSERT INTO shops (user_id, shop_url, api_key_id, api_password_encrypted, billing_status, overage_used, clean_months, trial_until, plan_id)
@@ -45,22 +46,28 @@ func TestAPIKeyMiddlewareJoinQuery(t *testing.T) {
 		`INSERT INTO ai_keys (user_id, key_hash, name, shop_id, connection_name) VALUES ($1,$2,'k',$3,'conn')`,
 		userID, keyHash, shopID)
 
-	// Основная ветка: bound key → план, стейт переполосы, триал, insales_id.
+	// Основная ветка: bound key → план, стейт переполосы, триал, insales_id, компед.
 	var keyID, gotUserID, gotShopID, allowedTools, billingStatus, overageUsed, insalesID string
-	var aiPDN bool
-	var planLimit, cleanMonths int64
+	var aiPDN, planPDNLock, userExempt bool
+	var planLimit, planMaxKeys, cleanMonths int64
 	var billingUntil, trialUntil *time.Time
 	var name, connName, shopName, shopURL, capsJSON, policyJSON, settingsJSON string
 	var isReadOnly, isDeleteDenied bool
 	err := pool.QueryRow(ctx, authSelectSQL, keyHash).Scan(
 		&keyID, &gotUserID, &name, &aiPDN, &gotShopID, &connName, &shopName, &shopURL, &capsJSON, &policyJSON,
 		&isReadOnly, &isDeleteDenied, &aiPDN, &settingsJSON,
-		&planLimit, &allowedTools, &billingStatus, &billingUntil, &overageUsed, &cleanMonths, &insalesID, &trialUntil)
+		&planLimit, &planMaxKeys, &planPDNLock, &allowedTools, &billingStatus, &billingUntil, &overageUsed, &cleanMonths, &insalesID, &trialUntil, &userExempt)
 	if err != nil {
 		t.Fatalf("authSelectSQL failed on seeded data: %v", err)
 	}
 	if planLimit != 3000 || allowedTools != "list_products,list_orders" {
 		t.Fatalf("plan state = (%d,%q), want (3000, csv)", planLimit, allowedTools)
+	}
+	if !userExempt {
+		t.Fatal("billing_exempt must flow through authSelectSQL (seeded TRUE)")
+	}
+	if planMaxKeys != 2 || !planPDNLock {
+		t.Fatalf("plan key/pdn state = (%d,%v), want (2,true)", planMaxKeys, planPDNLock)
 	}
 	if overageUsed != "2026-05" || cleanMonths != 2 {
 		t.Fatalf("overage state = (%q,%d), want (2026-05,2)", overageUsed, cleanMonths)
@@ -84,12 +91,15 @@ func TestAPIKeyMiddlewareJoinQuery(t *testing.T) {
 	err = pool.QueryRow(ctx, authSelectSQL, freeHash).Scan(
 		&keyID, &gotUserID, &name, &aiPDN, &gotShopID, &connName, &shopName, &shopURL, &capsJSON, &policyJSON,
 		&isReadOnly, &isDeleteDenied, &aiPDN, &settingsJSON,
-		&planLimit, &allowedTools, &billingStatus, &billingUntil, &overageUsed, &cleanMonths, &insalesID, &trialUntil)
+		&planLimit, &planMaxKeys, &planPDNLock, &allowedTools, &billingStatus, &billingUntil, &overageUsed, &cleanMonths, &insalesID, &trialUntil, &userExempt)
 	if err != nil {
 		t.Fatalf("personal key branch failed: %v", err)
 	}
 	if gotShopID != "" || insalesID != "" || trialUntil != nil {
 		t.Fatalf("personal key must have no shop/insales/trial, got shop=%q insales=%q", gotShopID, insalesID)
+	}
+	if userExempt {
+		t.Fatal("personal user without exemption must scan FALSE")
 	}
 
 	// Ветка shop с NULL plan_id: COALESCE → дефолтный план (безлимит-ловушка критика №2).
@@ -104,12 +114,15 @@ func TestAPIKeyMiddlewareJoinQuery(t *testing.T) {
 	err = pool.QueryRow(ctx, authSelectSQL, npHash).Scan(
 		&keyID, &gotUserID, &name, &aiPDN, &gotShopID, &connName, &shopName, &shopURL, &capsJSON, &policyJSON,
 		&isReadOnly, &isDeleteDenied, &aiPDN, &settingsJSON,
-		&planLimit, &allowedTools, &billingStatus, &billingUntil, &overageUsed, &cleanMonths, &insalesID, &trialUntil)
+		&planLimit, &planMaxKeys, &planPDNLock, &allowedTools, &billingStatus, &billingUntil, &overageUsed, &cleanMonths, &insalesID, &trialUntil, &userExempt)
 	if err != nil {
 		t.Fatalf("NULL plan_id branch failed: %v", err)
 	}
 	if planLimit != 3000 {
 		t.Fatalf("NULL plan_id must resolve to default plan (3000), got %d", planLimit)
+	}
+	if planMaxKeys != 2 || !planPDNLock {
+		t.Fatalf("NULL plan_id must resolve default plan key/pdn state (2,true), got (%d,%v)", planMaxKeys, planPDNLock)
 	}
 }
 

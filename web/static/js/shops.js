@@ -20,9 +20,11 @@ const Shops = {
                     : s.is_delete_denied
                         ? '<span style="color:var(--warning,#b85c15);font-weight:600">Без удаления</span>'
                         : '<span style="color:var(--success,#27ae60)">Чтение/Запись</span>';
-                const pdnBadge = s.pdn_enabled
-                    ? '<span style="color:var(--success,#27ae60);font-weight:600">ПДн ✅</span>'
-                    : '<span style="color:var(--muted,#707070)">ПДн —</span>';
+                const pdnBadge = s.pdn_locked
+                    ? '<span style="color:var(--success,#27ae60);font-weight:600">ПДн ✅ (тарифом)</span>'
+                    : s.pdn_enabled
+                        ? '<span style="color:var(--success,#27ae60);font-weight:600">ПДн ✅</span>'
+                        : '<span style="color:var(--muted,#707070)">ПДн —</span>';
                 const jurBadge = isAdmin && s.jurisdiction ? `<br><small style="color:var(--muted,#707070)">Юрисдикция: ${esc(s.jurisdiction)}</small>` : '';
                 rows += `
                     <tr>
@@ -146,7 +148,7 @@ const Shops = {
                         </div>
                         <div class="form-group">
                             <label><input type="checkbox" id="edit-shop-pdn"> Защита персональных данных (152-ФЗ)</label>
-                            <span class="form-check-hint">Маскировка email, телефона, ФИО для AI</span>
+                            <span class="form-check-hint" id="edit-shop-pdn-hint">Маскировка email, телефона, ФИО для AI</span>
                         </div>
                         <button type="submit" class="btn btn--primary">💾 Сохранить</button>
                         <button type="button" class="btn btn--ghost" onclick="Shops.hideEditForm()">✖️ Отмена</button>
@@ -230,7 +232,18 @@ const Shops = {
         document.getElementById('edit-shop-default').checked = shop.is_default;
         document.getElementById('edit-shop-readonly').checked = shop.is_read_only;
         document.getElementById('edit-shop-nodel').checked = shop.is_delete_denied;
-        document.getElementById('edit-shop-pdn').checked = shop.pdn_enabled;
+        const pdnBox = document.getElementById('edit-shop-pdn');
+        const pdnHint = document.getElementById('edit-shop-pdn-hint');
+        if (shop.pdn_locked) {
+            // Замок тарифа: ПДн включена принудительно (сервер вернёт 409 на отключение).
+            pdnBox.checked = true;
+            pdnBox.disabled = true;
+            pdnHint.textContent = 'Включено тарифом и не может быть отключено';
+        } else {
+            pdnBox.checked = shop.pdn_enabled;
+            pdnBox.disabled = false;
+            pdnHint.textContent = 'Маскировка email, телефона, ФИО для AI';
+        }
         this.syncNoDelete();
 
         document.getElementById('edit-shop-form').style.display = 'block';

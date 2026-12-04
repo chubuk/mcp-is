@@ -218,3 +218,12 @@ func TestToolErrorMapsUsageExceeded(t *testing.T) {
 		t.Fatalf("expected usage limit message, got %#v", res.Content[0])
 	}
 }
+
+// Компед-пользователь: счёт ведётся независимо от статуса оплаты (статистика/overage).
+func TestBillingLooksPaid_Exempt(t *testing.T) {
+	ctx := context.WithValue(context.Background(), auth.UserBillingExemptKey, true)
+	ctx = context.WithValue(ctx, auth.ShopBillingStatusKey, "unpaid")
+	if !billingLooksPaid(ctx) {
+		t.Fatal("exempt user must always look paid (counting continues)")
+	}
+}

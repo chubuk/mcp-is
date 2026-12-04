@@ -237,6 +237,19 @@ func (r *ShopRepository) UpdateChargeMonthly(id string, monthly int) error {
 	return nil
 }
 
+// ResetBillingState — при включении компед-режима пользователю: активный статус,
+// без paid_till и без зависших отложенных переходов (иначе ApplyNextPlans ждёт
+// billing_until вечно или перебьёт тариф после снятия флага).
+func (r *ShopRepository) ResetBillingState(ctx context.Context, userID string) error {
+	_, err := r.db.Exec(ctx,
+		`UPDATE shops SET billing_status='active', billing_until=NULL, next_plan_id=NULL, updated_at=NOW()
+		 WHERE user_id=$1`, userID)
+	if err != nil {
+		return fmt.Errorf("reset shop billing state: %w", err)
+	}
+	return nil
+}
+
 // UpdateCapabilities сохраняет JSON-снимок прав (probe) и время проверки.
 func (r *ShopRepository) UpdateCapabilities(id, capabilitiesJSON string, checkedAt *time.Time) error {
 	_, err := r.db.Exec(context.Background(),

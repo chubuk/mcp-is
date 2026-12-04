@@ -21,6 +21,7 @@ type BillingService struct {
 	shops    *storage.ShopRepository
 	installs storage.AppInstallRepositoryInterface
 	usage    *storage.UsageRepository
+	users    *storage.UserRepository // компед-флаг владельца (nil в части тестов)
 	aes      *auth.AESCipher
 	appKey   string // логин приложения в Basic-auth InSales
 
@@ -34,13 +35,24 @@ func NewBillingService(
 	shops *storage.ShopRepository,
 	installs storage.AppInstallRepositoryInterface,
 	usage *storage.UsageRepository,
+	users *storage.UserRepository,
 	aes *auth.AESCipher,
 	appKey string,
 ) *BillingService {
-	b := &BillingService{plans: plans, shops: shops, installs: installs, usage: usage, aes: aes, appKey: appKey}
+	b := &BillingService{plans: plans, shops: shops, installs: installs, usage: usage, users: users, aes: aes, appKey: appKey}
 	b.fetchCharge = b.realFetchCharge
 	b.withClient = b.realWithClient
 	return b
+}
+
+// billingExempt — владелец магазина освобождён от оплаты (users.billing_exempt).
+// Ошибка/nil-repo → false (gate применяется как обычно).
+func (s *BillingService) billingExempt(ctx context.Context, userID string) bool {
+	if s.users == nil || userID == "" {
+		return false
+	}
+	u, err := s.users.GetByID(userID)
+	return err == nil && u.BillingExempt
 }
 
 func (s *BillingService) realWithClient(ctx context.Context, shop *storage.Shop, inst *storage.AppInstall, fn func(*insales.InSalesClient) error) error {
@@ -147,6 +159,10 @@ func (s *BillingService) SwitchPlan(ctx context.Context, shopID, planID string) 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	// Компед-пользователь: без charge вообще (immediate — handler применит SetPlan).
+	if s.billingExempt(ctx, shop.UserID) {
+		return plan, nil, true, nil
+	}
 
 	now := time.Now()
 	charge, err := s.fetchCharge(ctx, shop, inst)
@@ -214,6 +230,11 @@ func (s *BillingService) EnsureTrial(ctx context.Context, shopID string, now tim
 		return nil, err
 	}
 	if shop.TrialUsed {
+		return shop.TrialUntil, nil
+	}
+	// Компед-пользователь: триал-charge не создаётся (нет реальных денег);
+	// trial_used не трогаем — после снятия флага триал отработает как у всех.
+	if s.billingExempt(ctx, shop.UserID) {
 		return shop.TrialUntil, nil
 	}
 	plan, err := s.planFor(ctx, shop)

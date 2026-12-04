@@ -187,3 +187,16 @@ CREATE TABLE IF NOT EXISTS usage_counters (
     calls BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (insales_id, month)
 );
+
+-- Миграция v1.1.0 - Настройка функционала тарифов (лимит ИИ-ключей, ПДн-замок)
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS max_ai_keys INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS pdn_lock BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Бэкфилл сида: якорь is_default и пустой allowed_tools — админские правки не перезаписываем.
+UPDATE plans SET max_ai_keys = 3, pdn_lock = TRUE,
+    allowed_tools = 'class:read,group:catalog:write,group:orders:write,group:clients:write',
+    updated_at = NOW()
+WHERE is_default AND allowed_tools = '';
+
+-- Миграция v1.1.0 - Компед-пользователи (отмена проверки оплаты тарифа админом)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_exempt BOOLEAN NOT NULL DEFAULT FALSE;

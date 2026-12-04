@@ -633,6 +633,15 @@ func (h *AppHandler) LinkCodeVerify(w http.ResponseWriter, r *http.Request) {
 
 // --- provisioning helpers ---
 
+// userExempt — компед-владелец (users.billing_exempt): синк биллинга пропускается.
+func (h *AppHandler) userExempt(userID string) bool {
+	if userID == "" {
+		return false
+	}
+	u, err := h.users.GetByID(userID)
+	return err == nil && u.BillingExempt
+}
+
 // provisionUserAndShop creates (or reuses) the user, upserts the shop and a shop-bound MCP key.
 // email/userName are only used when creating a new user (empty on link-pending path).
 
@@ -666,6 +675,11 @@ func (h *AppHandler) ensureRecurringCharge(inst *storage.AppInstall, password st
 // Never blocks login: on failure the shop is marked unknown for a fast lazy retry.
 func (h *AppHandler) syncBilling(inst *storage.AppInstall, password string) error {
 	if h.billingPrice() <= 0 || inst.ShopID == "" {
+		return nil
+	}
+	// Компед-пользователь: биллинг-синк пропускаем целиком — иначе
+	// NeedsBillingRefresh → ensureRecurringCharge создаст реальный charge.
+	if h.userExempt(inst.UserID) {
 		return nil
 	}
 	shop, err := h.shops.GetByID(inst.ShopID)

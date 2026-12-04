@@ -109,9 +109,22 @@ func isCoreTool(name string) bool {
 
 // toolHiddenReason — причина, по которой тул скрыт для этого ctx ("" = видим).
 // Единый источник для list-фильтра и guard'а вызовов: логика не должна расходиться.
-// Цепочка приоритетов (план D4): cfg.ReadOnly → capabilities (denied) →
-// is_read_only → delete-deny → политика ИИ-ключа → core/all.
+// = visibilityReason + core/all-режим (progressive discovery).
 func toolHiddenReason(ctx context.Context, name string, isWrite bool, globalReadOnly bool) string {
+	if r := visibilityReason(ctx, name, isWrite, globalReadOnly); r != "" {
+		return r
+	}
+	if toolsMode() == toolsModeCore && !isCoreTool(name) {
+		return "not_core"
+	}
+	return ""
+}
+
+// visibilityReason — общий предикат видимости БЕЗ core/all-режима: readonly →
+// delete-deny → capabilities (no_scope) → политика ИИ-ключа → тариф (not_in_plan).
+// Используется toolHiddenReason и search_insales_tools, чтобы фильтры не расходились:
+// то, что поиск нашёл, nested-вызов тоже пропустит.
+func visibilityReason(ctx context.Context, name string, isWrite bool, globalReadOnly bool) string {
 	readOnly := globalReadOnly
 	if v, ok := ctx.Value(mcpReadOnlyKey).(bool); ok {
 		readOnly = readOnly || v
@@ -142,33 +155,14 @@ func toolHiddenReason(ctx context.Context, name string, isWrite bool, globalRead
 			return "policy"
 		}
 	}
-	// Тариф магазина: инструмент не входит в allowed_tools плана (CSV, '' = все).
+	// Тариф магазина: тул не входит в allowed_tools плана (грамматика в plantools.go).
 	// Активный триал = полный функционал: ограничение инструментов не применяется.
 	if !trialActive(ctx) {
-		if allowed, ok := ctx.Value(auth.PlanAllowedToolsKey).(string); ok && allowed != "" && !planAllows(allowed, name) {
+		if allowed, ok := ctx.Value(auth.PlanAllowedToolsKey).(string); ok && allowed != "" && !PlanAllowsTool(allowed, name) {
 			return "not_in_plan"
 		}
 	}
-	if toolsMode() == toolsModeCore && !isCoreTool(name) {
-		return "not_core"
-	}
 	return ""
-}
-
-// planAllows — точное имя или префикс семейства (в CSV можно 'products' для всех
-// products_*). Префикс матчится по границе слова: "order" не матчит "order_line_..."
-// по ошибке — матчит (это семейство), но "orderx" не матчит.
-func planAllows(csv, name string) bool {
-	for _, entry := range strings.Split(csv, ",") {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
-		}
-		if entry == name || (strings.HasSuffix(entry, "*") && strings.HasPrefix(name, strings.TrimSuffix(entry, "*"))) {
-			return true
-		}
-	}
-	return false
 }
 
 // hiddenToolError — дружелюбная ошибка вместо голого «tool not found»: агент
@@ -354,18 +348,6 @@ func searchInSalesToolsHandler(s *server.MCPServer) server.ToolHandlerFunc {
 			return mcp.NewToolResultError("query or resource is required"), nil
 		}
 
-		readOnly := false
-		if v, ok := ctx.Value(mcpReadOnlyKey).(bool); ok {
-			readOnly = v
-		}
-		if v, ok := ctx.Value(core.ShopReadOnlyKey).(bool); ok {
-			readOnly = readOnly || v
-		}
-		deleteDenied := false
-		if v, ok := ctx.Value(core.ShopDeleteDeniedKey).(bool); ok {
-			deleteDenied = v
-		}
-
 		all := s.ListTools()
 		matches := make([]map[string]any, 0, 20)
 		for name, st := range all {
@@ -381,11 +363,10 @@ func searchInSalesToolsHandler(s *server.MCPServer) server.ToolHandlerFunc {
 			if resource != "" && !strings.Contains(blob, resource) {
 				continue
 			}
+			// Единый предикат видимости (readonly/delete-deny/capabilities/политика/тариф):
+			// поиск не должен находить тулы, которые nested-вызов всё равно отклонит.
 			isWrite := st.Tool.Annotations.ReadOnlyHint == nil || !*st.Tool.Annotations.ReadOnlyHint
-			if readOnly && isWrite {
-				continue
-			}
-			if deleteDenied && ToolMetaFor(name).Class == ClassDelete {
+			if visibilityReason(ctx, name, isWrite, false) != "" {
 				continue
 			}
 			short := desc
@@ -488,7 +469,7 @@ func callInSalesToolHandler(s *server.MCPServer, auditRepo *storage.AuditReposit
 		// Тариф магазина (allowed_tools): nested-вызов минует visibilityGuard —
 		// проверяем здесь тем же правилом, что и toolHiddenReason. Активный триал = полный функционал.
 		if !trialActive(ctx) {
-			if allowed, ok := ctx.Value(auth.PlanAllowedToolsKey).(string); ok && allowed != "" && !planAllows(allowed, name) {
+			if allowed, ok := ctx.Value(auth.PlanAllowedToolsKey).(string); ok && allowed != "" && !PlanAllowsTool(allowed, name) {
 				if auditRepo != nil {
 					args := map[string]any{}
 					if raw, ok := req.GetArguments()["args"].(map[string]any); ok {

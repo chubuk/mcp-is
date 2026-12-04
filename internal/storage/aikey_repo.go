@@ -51,6 +51,18 @@ func (r *AIKeyRepository) CreateForShop(userID, shopID, keyHash, name string) (*
 	return &k, nil
 }
 
+// CountByShop — число ИИ-ключей, привязанных к магазину (лимит тарифа plans.max_ai_keys).
+func (r *AIKeyRepository) CountByShop(ctx context.Context, shopID string) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx,
+		`SELECT COUNT(*) FROM ai_keys WHERE shop_id = $1`, shopID,
+	).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count ai keys by shop: %w", err)
+	}
+	return n, nil
+}
+
 func (r *AIKeyRepository) GetByHash(keyHash string) (*AIKey, error) {
 	var k AIKey
 	err := r.db.QueryRow(context.Background(),

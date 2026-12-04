@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_active BOOLEAN DEFAULT TRUE,
     require_password_change BOOLEAN DEFAULT FALSE,
     email_verified BOOLEAN NOT NULL DEFAULT TRUE,
+    billing_exempt BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -198,12 +199,15 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys(created_at);
 
--- Billing plans (admin-managed tariff grid; price=0 = billing bypass, monthly_limit=0 = unlimited)
+-- Billing plans (admin-managed tariff grid; price=0 = billing bypass, monthly_limit=0 = unlimited,
+-- max_ai_keys=0 = unlimited keys, pdn_lock = ПДн-защита включена принудительно)
 CREATE TABLE IF NOT EXISTS plans (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT UNIQUE NOT NULL,
     price INTEGER NOT NULL,
     monthly_limit INTEGER NOT NULL,
+    max_ai_keys INTEGER NOT NULL DEFAULT 0,
+    pdn_lock BOOLEAN NOT NULL DEFAULT FALSE,
     allowed_tools TEXT DEFAULT '',
     is_default BOOLEAN DEFAULT FALSE,
     sort_order INTEGER DEFAULT 0,

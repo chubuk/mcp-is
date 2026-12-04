@@ -80,11 +80,13 @@ func (r *Reconciler) rolloverIfMonthChanged(ctx context.Context, now time.Time) 
 	last := core.CurrentMonth(now.AddDate(0, -1, 0))
 	rows, err := r.pool.Query(ctx, `
 		SELECT ai.insales_id, s.id, COALESCE(s.overage_used,''), COALESCE(s.clean_months,0),
-		       COALESCE(p.monthly_limit,0), s.billing_status, s.billing_until, u.calls
+		       COALESCE(p.monthly_limit,0), s.billing_status, s.billing_until, u.calls,
+		       COALESCE(usr.billing_exempt,false)
 		 FROM usage_counters u
 		 JOIN app_installs ai ON ai.insales_id = u.insales_id AND ai.status='installed'
 		 JOIN shops s ON s.id = ai.shop_id
 		 LEFT JOIN plans p ON p.id = s.plan_id
+		 LEFT JOIN users usr ON usr.id = s.user_id
 		 WHERE u.month = $1`, last)
 	if err != nil {
 		slog.Warn("reconcile: rollover query", "error", err)
@@ -96,11 +98,13 @@ func (r *Reconciler) rolloverIfMonthChanged(ctx context.Context, now time.Time) 
 		var insalesID, shopID, overageUsed, billingStatus string
 		var cleanMonths, limit, calls int64
 		var billingUntil *time.Time
-		if err := rows.Scan(&insalesID, &shopID, &overageUsed, &cleanMonths, &limit, &billingStatus, &billingUntil, &calls); err != nil {
+		var billingExempt bool
+		if err := rows.Scan(&insalesID, &shopID, &overageUsed, &cleanMonths, &limit, &billingStatus, &billingUntil, &calls, &billingExempt); err != nil {
 			slog.Warn("reconcile: rollover scan", "error", err)
 			continue
 		}
-		billingOK := billingStatus == core.BillingActive && (billingUntil == nil || billingUntil.After(monthStart(last)))
+		// Компед: оплата не требуется — чистый месяц начисляется как при исправной оплате.
+		billingOK := billingExempt || (billingStatus == core.BillingActive && (billingUntil == nil || billingUntil.After(monthStart(last))))
 		used, clean := core.RolloverOverage(core.RolloverInput{
 			OverageUsed: overageUsed, CleanMonths: int(cleanMonths),
 			LastMonthUsage: calls, Limit: limit, BillingOK: billingOK,
@@ -140,6 +144,7 @@ func (r *Reconciler) reconcileStale(ctx context.Context, now time.Time) {
 		SELECT s.id, s.shop_url, s.api_key_id, s.api_password_encrypted
 		 FROM shops s
 		 WHERE EXISTS (SELECT 1 FROM app_installs ai WHERE ai.shop_id = s.id AND ai.status='installed')
+		   AND NOT EXISTS (SELECT 1 FROM users usr WHERE usr.id = s.user_id AND usr.billing_exempt)
 		   AND (s.billing_checked_at IS NULL OR s.billing_checked_at < $1)
 		 ORDER BY s.billing_checked_at NULLS FIRST
 		 LIMIT $2`, now.Add(-20*time.Hour), r.batch)

@@ -40,9 +40,14 @@ func buildToolMeta() map[string]ToolMeta {
 		"list_similars",
 		"list_product_fields", "get_product_field", "list_product_field_values", "get_product_field_value",
 		"list_variant_fields", "get_variant_field", "list_variant_field_values", "get_variant_field_value",
-		"get_seo",
 		"search_product_details", "product_catalog_search",
 		"export_products",
+	)
+	register(m, "products", "seo", ClassRead,
+		"get_seo",
+	)
+	register(m, "products", "seo", ClassWrite,
+		"update_seo",
 	)
 	register(m, "products", "catalog", ClassWrite,
 		"create_product", "update_product",
@@ -56,7 +61,6 @@ func buildToolMeta() map[string]ToolMeta {
 		"create_product_field_value", "update_product_field_value",
 		"create_variant_field", "update_variant_field",
 		"create_variant_field_value", "update_variant_field_value",
-		"update_seo",
 	)
 	register(m, "products", "catalog", ClassDelete,
 		"delete_product",

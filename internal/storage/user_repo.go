@@ -20,6 +20,7 @@ type User struct {
 	IsActive              bool
 	RequirePasswordChange bool
 	EmailVerified         bool
+	BillingExempt         bool // оплата не требуется (компед, включается админом)
 	CreatedAt             string
 	UpdatedAt             string
 }
@@ -52,14 +53,27 @@ func (r *UserRepository) GetByID(id string) (*User, error) {
 	var u User
 	err := r.db.QueryRow(context.Background(),
 		`SELECT id, nickname, COALESCE(email,''), COALESCE(phone,''),
-		        COALESCE(first_name,''), COALESCE(last_name,''), password_hash, role, is_active, require_password_change, email_verified, created_at::text, updated_at::text
+		        COALESCE(first_name,''), COALESCE(last_name,''), password_hash, role, is_active, require_password_change, email_verified, COALESCE(billing_exempt,false), created_at::text, updated_at::text
 		 FROM users WHERE id = $1`, id,
-	).Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.EmailVerified, &u.CreatedAt, &u.UpdatedAt)
+	).Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.EmailVerified, &u.BillingExempt, &u.CreatedAt, &u.UpdatedAt)
 
 	if err != nil {
 		return nil, fmt.Errorf("user not found: %w", err)
 	}
 	return &u, nil
+}
+
+// SetBillingExempt включает/выключает компед-режим (оплата не требуется).
+func (r *UserRepository) SetBillingExempt(ctx context.Context, id string, exempt bool) error {
+	tag, err := r.db.Exec(ctx,
+		`UPDATE users SET billing_exempt = $2, updated_at = NOW() WHERE id = $1`, id, exempt)
+	if err != nil {
+		return fmt.Errorf("set billing exempt: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("user not found")
+	}
+	return nil
 }
 
 func (r *UserRepository) GetByLogin(login string) (*User, error) {
@@ -97,7 +111,7 @@ func (r *UserRepository) ListAll() ([]User, error) {
 	return users, nil
 }
 
-func (r *UserRepository) ListFiltered(page, perPage int, query string) ([]User, int, error) {
+func (r *UserRepository) ListFiltered(page, perPage int, query string, exemptOnly bool) ([]User, int, error) {
 	offset := (page - 1) * perPage
 	if offset < 0 {
 		offset = 0
@@ -106,12 +120,19 @@ func (r *UserRepository) ListFiltered(page, perPage int, query string) ([]User, 
 	where := ""
 	args := []any{}
 	if query != "" {
-		where = `WHERE nickname ILIKE '%' || $1 || '%' 
+		where = `WHERE (nickname ILIKE '%' || $1 || '%' 
 		          OR email ILIKE '%' || $1 || '%' 
 		          OR phone ILIKE '%' || $1 || '%' 
 		          OR first_name ILIKE '%' || $1 || '%' 
-		          OR last_name ILIKE '%' || $1 || '%'`
+		          OR last_name ILIKE '%' || $1 || '%')`
 		args = append(args, query)
+	}
+	if exemptOnly {
+		if where == "" {
+			where = "WHERE billing_exempt = TRUE"
+		} else {
+			where += " AND billing_exempt = TRUE"
+		}
 	}
 
 	var total int
@@ -124,7 +145,7 @@ func (r *UserRepository) ListFiltered(page, perPage int, query string) ([]User, 
 	copy(dataArgs, args)
 	dataArgs = append(dataArgs, perPage, offset)
 	dataQuery := `SELECT id, nickname, COALESCE(email,''), COALESCE(phone,''),
-	       COALESCE(first_name,''), COALESCE(last_name,''), role, is_active, require_password_change, created_at::text
+	       COALESCE(first_name,''), COALESCE(last_name,''), role, is_active, require_password_change, COALESCE(billing_exempt,false), created_at::text
 		FROM users ` + where + ` ORDER BY created_at DESC LIMIT $` + fmt.Sprintf("%d", len(args)+1) + ` OFFSET $` + fmt.Sprintf("%d", len(args)+2)
 
 	rows, err := r.db.Query(context.Background(), dataQuery, dataArgs...)
@@ -136,7 +157,7 @@ func (r *UserRepository) ListFiltered(page, perPage int, query string) ([]User, 
 	var users []User
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.CreatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.BillingExempt, &u.CreatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan user: %w", err)
 		}
 		users = append(users, u)

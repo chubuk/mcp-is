@@ -730,3 +730,63 @@ func TestTestSMTP_EmptyEmail(t *testing.T) {
 		t.Errorf("expected 400, got %d", w.Code)
 	}
 }
+
+func TestUpdateBillingExempt(t *testing.T) {
+	h, userRepo, shopRepo, _ := setupAdminHandler()
+	admin, _ := userRepo.Create("root-admin", "root@test.com", "", "", "", "hash")
+	target, _ := userRepo.Create("client", "client@test.com", "", "", "", "hash")
+	shop, err := shopRepo.Create(target.ID, "S", "bx.myinsales.ru", "k", "enc", false, false, false, false)
+	if err != nil {
+		t.Fatalf("create shop: %v", err)
+	}
+
+	// Админ включает компед: 200 + флаг + сброс статусов магазинов.
+	body := []byte(`{"enabled":true}`)
+	req := httptest.NewRequest(http.MethodPut, "/api/admin/users/"+target.ID+"/billing-exempt", bytes.NewReader(body))
+	req = req.WithContext(adminContext(admin.ID, "admin"))
+	req.SetPathValue("id", target.ID)
+	w := httptest.NewRecorder()
+	h.UpdateBillingExempt(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("enable: got %d: %s", w.Code, w.Body.String())
+	}
+	got, _ := userRepo.GetByID(target.ID)
+	if !got.BillingExempt {
+		t.Fatal("billing_exempt must be TRUE after enable")
+	}
+	reset, _ := shopRepo.GetByID(shop.ID)
+	if reset.BillingStatus != "active" {
+		t.Fatalf("shop billing_status = %q, want active after reset", reset.BillingStatus)
+	}
+
+	// Обычный пользователь не может менять компед-флаг.
+	req = httptest.NewRequest(http.MethodPut, "/api/admin/users/"+admin.ID+"/billing-exempt", bytes.NewReader(body))
+	req = req.WithContext(adminContext(target.ID, "user"))
+	req.SetPathValue("id", admin.ID)
+	w = httptest.NewRecorder()
+	h.UpdateBillingExempt(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("user role: got %d, want 403", w.Code)
+	}
+
+	// Нельзя себе.
+	req = httptest.NewRequest(http.MethodPut, "/api/admin/users/"+admin.ID+"/billing-exempt", bytes.NewReader(body))
+	req = req.WithContext(adminContext(admin.ID, "admin"))
+	req.SetPathValue("id", admin.ID)
+	w = httptest.NewRecorder()
+	h.UpdateBillingExempt(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("self: got %d, want 403", w.Code)
+	}
+
+	// super_admin-цель защищена.
+	sa, _ := userRepo.CreateSuperAdmin("root", "root2@test.com", "", "", "", "hash")
+	req = httptest.NewRequest(http.MethodPut, "/api/admin/users/"+sa.ID+"/billing-exempt", bytes.NewReader(body))
+	req = req.WithContext(adminContext(admin.ID, "admin"))
+	req.SetPathValue("id", sa.ID)
+	w = httptest.NewRecorder()
+	h.UpdateBillingExempt(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("super_admin target: got %d, want 403", w.Code)
+	}
+}

@@ -108,7 +108,11 @@ func (m *AccountManager) GetClient(ctx context.Context) (*insales.InSalesClient,
 
 	// Billing gate: login is free, MCP data access is not. Lazy TTL refresh —
 	// at most one InSales call per shop per TTL window. billingMonthly=0 = free.
-	if m.billingPrice() > 0 {
+	// Компед-пользователь (users.billing_exempt) — bypass целиком: у него нет
+	// charge, RefreshBilling ловил бы InSales-404 каждый TTL, а BillingGateError
+	// проверяет billing_until раньше статуса.
+	exempt, _ := ctx.Value(auth.UserBillingExemptKey).(bool)
+	if m.billingPrice() > 0 && !exempt {
 		if berr := CheckBilling(shop, time.Now(),
 			func() (map[string]any, error) {
 				raw, ferr := client.GetRecurringApplicationCharge(context.Background(), "")

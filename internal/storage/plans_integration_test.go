@@ -5,6 +5,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -296,5 +297,90 @@ func TestUsageCleanup(t *testing.T) {
 	}
 	if got, _ := usage.Get(ctx, "555011", "2099-01"); got != 1 {
 		t.Fatalf("current month row must survive cleanup, got %d", got)
+	}
+}
+
+// Сид-лестница v1.1.0: Старт (замок ПДн, 3 ключа, наборы), PlanForShop и PDNLockByUser.
+func TestPlanSeedLadderAndPlanForShop(t *testing.T) {
+	pool := setupTestDB(t)
+	ctx := context.Background()
+	plans := NewPlanRepository(pool)
+	if err := plans.SeedDefaults(ctx, 0); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	def, err := plans.Default(ctx)
+	if err != nil {
+		t.Fatalf("default: %v", err)
+	}
+	if def.MaxAIKeys != 3 || !def.PDNLock {
+		t.Fatalf("seed ladder Старт = (keys=%d, lock=%v), want (3,true)", def.MaxAIKeys, def.PDNLock)
+	}
+	if !strings.Contains(def.AllowedTools, "class:read") {
+		t.Fatalf("seed ladder Старт allowed_tools = %q, want class:read tokens", def.AllowedTools)
+	}
+	all, _ := plans.List(ctx)
+	var pro string
+	for _, p := range all {
+		if p.Name == "Профи" && p.MaxAIKeys != 10 {
+			t.Fatalf("seed ladder Профи keys = %d, want 10", p.MaxAIKeys)
+		}
+		if p.Name == "Профи" {
+			pro = p.ID
+		}
+	}
+
+	// PlanForShop: NULL plan_id → дефолт; явный план → назначенный.
+	shopID, userID := seedShopWithInstall(t, pool, "700004")
+	p1, err := plans.PlanForShop(ctx, shopID)
+	if err != nil || p1.ID != def.ID {
+		t.Fatalf("PlanForShop(NULL plan_id) = %v, want default %s (err %v)", p1, def.ID, err)
+	}
+	shopRepo := NewShopRepository(pool)
+	if err := shopRepo.SetPlan(ctx, shopID, pro); err != nil {
+		t.Fatalf("set plan: %v", err)
+	}
+	p2, err := plans.PlanForShop(ctx, shopID)
+	if err != nil || p2.ID != pro {
+		t.Fatalf("PlanForShop(assigned) = %v, want %s (err %v)", p2, pro, err)
+	}
+	if p2.PDNLock {
+		t.Fatal("Профи must not lock PDN")
+	}
+
+	// PDNLockByUser: магазин на Профи → замка нет.
+	locks, err := plans.PDNLockByUser(ctx, userID)
+	if err != nil {
+		t.Fatalf("PDNLockByUser: %v", err)
+	}
+	if locks[shopID] {
+		t.Fatal("shop on Профи must not be pdn-locked")
+	}
+
+	// PlanForShop("") → дефолтный тариф (магазин ещё не создан).
+	p3, err := plans.PlanForShop(ctx, "")
+	if err != nil || p3.ID != def.ID {
+		t.Fatalf("PlanForShop(\"\") = %v, want default (err %v)", p3, err)
+	}
+}
+
+// Бэкфилл миграции идемпотентен: повторный RunMigrations не трогает правки админа.
+func TestPlanMigrationBackfillIdempotent(t *testing.T) {
+	pool := setupTestDB(t)
+	ctx := context.Background()
+	plans := NewPlanRepository(pool)
+	if err := plans.SeedDefaults(ctx, 0); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	def, _ := plans.Default(ctx)
+	if _, err := plans.Update(ctx, def.ID, &Plan{Name: def.Name, Price: def.Price, MonthlyLimit: def.MonthlyLimit, MaxAIKeys: 5, PDNLock: false, AllowedTools: "admin-edit", IsDefault: true, SortOrder: def.SortOrder}); err != nil {
+		t.Fatalf("admin update: %v", err)
+	}
+	RunMigrations(pool) // повторный прогон миграций (включая бэкфилл-UPDATE)
+	again, err := plans.Default(ctx)
+	if err != nil {
+		t.Fatalf("default after re-migration: %v", err)
+	}
+	if again.AllowedTools != "admin-edit" || again.MaxAIKeys != 5 || again.PDNLock {
+		t.Fatalf("backfill clobbered admin edit: (%q,%d,%v)", again.AllowedTools, again.MaxAIKeys, again.PDNLock)
 	}
 }

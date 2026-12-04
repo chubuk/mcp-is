@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	"github.com/chubuk/mcp-is/internal/auth"
+	"github.com/chubuk/mcp-is/internal/storage"
 )
 
 func setupShopHandler() (*ShopHandler, *mockShopRepo) {
 	repo := newMockShopRepo()
 	aiKeyRepo := newMockAIKeyRepo()
 	aes, _ := auth.NewAESCipher("12345678901234567890123456789012")
-	return NewShopHandler(repo, aiKeyRepo, aes, nil, 20), repo
+	return NewShopHandler(repo, aiKeyRepo, aes, nil, &fixedPlanSource{}, 20), repo
 }
 
 func withUserID(ctx context.Context, userID string) context.Context {
@@ -407,7 +408,7 @@ func TestShopCreate_Limit(t *testing.T) {
 	repo := newMockShopRepo()
 	aiKeyRepo := newMockAIKeyRepo()
 	aes, _ := auth.NewAESCipher("12345678901234567890123456789012")
-	h := NewShopHandler(repo, aiKeyRepo, aes, nil, 2)
+	h := NewShopHandler(repo, aiKeyRepo, aes, nil, &fixedPlanSource{}, 2)
 
 	for i := 0; i < 2; i++ {
 		body, _ := json.Marshal(ShopRequest{
@@ -465,5 +466,48 @@ func TestShopCreate_ShopURLValidation(t *testing.T) {
 				t.Errorf("shop_url %q: expected normalized %q, got %q", tc.url, tc.want, resp.ShopURL)
 			}
 		}
+	}
+}
+
+func TestShopCreate_PDNLockForced(t *testing.T) {
+	repo := newMockShopRepo()
+	aiKeyRepo := newMockAIKeyRepo()
+	aes, _ := auth.NewAESCipher("12345678901234567890123456789012")
+	plans := &fixedPlanSource{plan: &storage.Plan{Name: "Старт", PDNLock: true}}
+	h := NewShopHandler(repo, aiKeyRepo, aes, nil, plans, 0)
+
+	body, _ := json.Marshal(ShopRequest{Name: "S", ShopURL: "lock.myinsales.ru", APIKeyID: "k", APIPassword: strPtr("p")})
+	req := httptest.NewRequest(http.MethodPost, "/api/shops", bytes.NewReader(body))
+	req = req.WithContext(withUserID(req.Context(), "user-1"))
+	w := httptest.NewRecorder()
+	h.Create(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: got %d: %s", w.Code, w.Body.String())
+	}
+	var resp ShopResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.PDNEnabled || !resp.PDNLocked {
+		t.Fatalf("pdn_lock must force pdn_enabled=true and set pdn_locked, got (%v,%v)", resp.PDNEnabled, resp.PDNLocked)
+	}
+}
+
+func TestShopUpdate_PDNLockConflict(t *testing.T) {
+	repo := newMockShopRepo()
+	aiKeyRepo := newMockAIKeyRepo()
+	aes, _ := auth.NewAESCipher("12345678901234567890123456789012")
+	plans := &fixedPlanSource{plan: &storage.Plan{Name: "Старт", PDNLock: true}}
+	h := NewShopHandler(repo, aiKeyRepo, aes, nil, plans, 0)
+	shop, _ := repo.Create("user-1", "S", "lock2.myinsales.ru", "k", "enc", false, false, true, false)
+
+	body, _ := json.Marshal(ShopRequest{Name: "S2", ShopURL: shop.ShopURL, APIKeyID: "k", PDNEnabled: false})
+	req := httptest.NewRequest(http.MethodPut, "/api/shops/"+shop.ID, bytes.NewReader(body))
+	req = req.WithContext(withUserID(req.Context(), "user-1"))
+	req.SetPathValue("id", shop.ID)
+	w := httptest.NewRecorder()
+	h.Update(w, req)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("pdn_lock disable attempt: got %d, want 409: %s", w.Code, w.Body.String())
 	}
 }

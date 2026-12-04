@@ -243,6 +243,10 @@ func trialActive(ctx context.Context) bool {
 }
 
 func billingLooksPaid(ctx context.Context) bool {
+	// Компед-пользователь: счёт ведётся (статистика/overage) независимо от статуса оплаты.
+	if exempt, _ := ctx.Value(auth.UserBillingExemptKey).(bool); exempt {
+		return true
+	}
 	status, _ := ctx.Value(auth.ShopBillingStatusKey).(string)
 	if status != core.BillingActive {
 		return false

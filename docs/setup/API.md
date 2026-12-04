@@ -349,12 +349,24 @@ InSales или app-mode выключен). SPA использует его дл�
 Прайс-лист тарифов. Ответ (200):
 ```json
 [
-  { "id": "uuid", "name": "Старт", "price": 990, "monthly_limit": 1000,
-    "allowed_tools": "", "is_default": true, "sort_order": 1 }
+  { "id": "uuid", "name": "Старт", "price": 990, "monthly_limit": 3000,
+    "max_ai_keys": 3, "pdn_lock": true,
+    "allowed_tools": "class:read,group:catalog:write", "is_default": true, "sort_order": 1 }
 ]
 ```
-`price=0` — биллинг отключён; `monthly_limit=0` — безлимит; `allowed_tools` —
-CSV имён инструментов/префиксов со `*` (пусто = все).
+`price=0` — биллинг отключён; `monthly_limit=0` — безлимит; `max_ai_keys=0` —
+безлимит ИИ-ключей на магазин (проверяется при создании ключа, превышение → 403);
+`pdn_lock` — защита ПДн включена принудительно (тумблер магазина заблокирован,
+действует и на триале); `allowed_tools` — CSV токенов (пусто = все):
+
+- точное имя тула (`update_product`) или префикс со `*` (`list_product*`);
+- `class:read` / `class:write` / `class:delete` — весь класс операций;
+- `group:<имя>` — вся группа (`group:catalog`), `group:<имя>:<класс>` — группа+класс (`group:catalog:write`).
+
+Группа `service` (`search_insales_tools`, `call_insales_tool`, `store_info`)
+доступна на любом тарифе. Активный триал обходит лимит вызовов и
+`allowed_tools` (полный функционал), но не обходит `pdn_lock`.
+Применение — мгновенное: тариф перечитывается на каждый вызов.
 
 #### GET /api/shops/:id/plan (JWT, владелец)
 
@@ -374,13 +386,34 @@ note, confirmation_url?, applies_at?}`. `confirmation_url` — когда соз
 ### Админ: тарифы (JWT + admin/super_admin)
 
 - `GET /api/admin/plans` — список (аналог публичного).
-- `POST /api/admin/plans` — создать `{name, price, monthly_limit, allowed_tools, is_default, sort_order}`.
-- `PUT /api/admin/plans/:id` — изменить (не перепевыставляет активные charge: новая цена попадает в счёт при следующем создании/смене тарифа).
+- `POST /api/admin/plans` — создать `{name, price, monthly_limit, max_ai_keys, pdn_lock, allowed_tools, is_default, sort_order}` (токены `allowed_tools` валидируются: неизвестная группа/класс → 400).
+- `PUT /api/admin/plans/:id` — изменить (не перепевыставляет активные charge: новая цена попадает в счёт при следующем создании/смене тарифа; изменения лимитов/наборов действуют мгновенно).
 - `DELETE /api/admin/plans/:id` — удалить (409, если тариф назначен магазинам; дефолтный не удаляется).
 - `POST /api/admin/trials/reset` — сброс триала `{"insales_id": "..."}` (только для неоплаченных; один триал на insales_id).
 - `GET /api/admin/billing/stale` — магазины с расхождением суммы действующего charge и цены тарифа.
 
+### Компед-пользователи (JWT + admin/super_admin)
+
+`PUT /api/admin/users/:id/billing-exempt` — включить/выключить пользователю
+проверку оплаты: `{"enabled": true|false}`. Эффект включённого флага
+(`users.billing_exempt`): магазины пользователя проходят биллинг-гейт без
+оплаты, счёт в InSales **не создаётся** (EnsureTrial/SwitchPlan пропускают
+charge, reconcile-воркер их не проверяет); **тариф и лимиты остаются** —
+monthly_limit/переполоса, `allowed_tools`, ПДн-замок и лимит ИИ-ключей
+действуют как у назначенного тарифа; смена тарифа владельцем применяется
+сразу. Включение сбрасывает статусы магазинов (active, без `paid_till` и
+зависших `next_plan_id`) и пишется в audit-лог. Снятие флага возвращает
+обычную механику — при следующем входе владельца будет создан счёт (триал,
+если не использован). Флаг виден в списке пользователей (`billing_exempt`) и
+фильтруется `GET /api/admin/users?exempt=1`.
+
 ### Управление AI-ключами (требуется JWT)
+
+> Политика ИИ-ключа (`command_policy`) не может расширить функционал тарифа:
+> наборы инструментов (`plans.allowed_tools`), лимит ключей (`max_ai_keys`) и
+> ПДн-замок enforced на сервере независимо от политики. В редакторе политики
+> команды/группы, недоступные на тарифе магазина, показываются серыми с
+> подсказкой «недоступно на тарифе …» (UI-индикация).
 
 #### POST /api/ai-keys
 
@@ -911,7 +944,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }

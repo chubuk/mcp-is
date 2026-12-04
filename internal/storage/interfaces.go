@@ -12,9 +12,10 @@ type UserRepositoryInterface interface {
 	GetByLogin(login string) (*User, error)
 	GetByEmail(email string) (*User, error)
 	ListAll() ([]User, error)
-	ListFiltered(page, perPage int, query string) ([]User, int, error)
+	ListFiltered(page, perPage int, query string, exemptOnly bool) ([]User, int, error)
 	UpdateRole(id, role string) error
 	UpdateStatus(id string, isActive bool) error
+	SetBillingExempt(ctx context.Context, id string, exempt bool) error
 	UpdatePassword(id, passwordHash string) error
 	UpdateRequirePasswordChange(id string, value bool) error
 	UpdateEmailVerified(id string, verified bool) error
@@ -39,12 +40,14 @@ type ShopRepositoryInterface interface {
 	UpdateChargeMonthly(id string, monthly int) error
 	UpdateCapabilities(id, capabilitiesJSON string, checkedAt *time.Time) error
 	UpdateSettingsSnapshot(id, settingsJSON string) error
+	ResetBillingState(ctx context.Context, userID string) error
 	Delete(id string) error
 }
 
 type AIKeyRepositoryInterface interface {
 	Create(userID, keyHash, name string) (*AIKey, error)
 	CreateForShop(userID, shopID, keyHash, name string) (*AIKey, error)
+	CountByShop(ctx context.Context, shopID string) (int, error)
 	GetByHash(keyHash string) (*AIKey, error)
 	GetByID(id string) (*AIKey, error)
 	ListByUserID(userID string) ([]AIKey, error)

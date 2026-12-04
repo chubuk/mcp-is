@@ -9,11 +9,14 @@ const AIKeys = {
     _configAlias: '',
     _toolMeta: null,
     _toolDomain: {},
+    _planCsv: '',  // allowed_tools тарифа выбранного магазина ('' = все)
+    _planName: '', // имя тарифа для подсказок
+    _planReqSeq: 0, // guard гонки: запросы плана при быстрой смене магазина
 
     // ── Редактор политики ИИ-ключа ──
     // Группы в порядке «чаще всего нужны»; классы операций — из tool_domains.go.
     POL_GROUPS: [
-        ['catalog', 'Товары'], ['categories_collections', 'Категории и коллекции'],
+        ['catalog', 'Товары'], ['seo', 'SEO'], ['categories_collections', 'Категории и коллекции'],
         ['warehouse_prices', 'Остатки и цены'], ['properties', 'Свойства и характеристики'],
         ['orders', 'Заказы'], ['clients', 'Клиенты'], ['discounts', 'Скидки'],
         ['blog', 'Блог'], ['pages', 'Страницы'], ['files', 'Файлы'],
@@ -65,23 +68,55 @@ const AIKeys = {
         return denied;
     },
 
-    // Серим команды denied-доменов выбранного магазина (без перерисовки — не теряем правки).
+    // Серим команды denied-доменов выбранного магазина и команды/группы,
+    // заблокированные тарифом (plans.allowed_tools) — одним проходом, OR-логика:
+    // disabled = capabilities-denied ИЛИ plan-blocked (иначе ветка else ре-энаблила бы
+    // capabilities-блок). Тарифная подсказка приоритетна только текстово.
     polGrey(prefix) {
         const root = document.getElementById(prefix + '-pol-editor');
         if (!root) return;
         const denied = AIKeys.polDeniedDomains(prefix);
+        const planCsv = AIKeys._planCsv || '';
+        const planName = AIKeys._planName || '';
+        const metaByName = {};
+        for (const t of (AIKeys._toolMeta || [])) metaByName[t.name] = t;
         root.querySelectorAll('.pol-cmd').forEach(row => {
             const d = (AIKeys._toolDomain || {})[row.dataset.name] || '';
             const sel = row.querySelector('select');
             const since = d && denied[d];
-            if (since) {
+            const m = metaByName[row.dataset.name];
+            const planBlocked = !!m && !Plans.toolAllowedByPlan(planCsv, row.dataset.name, m);
+            if (since || planBlocked) {
                 row.style.opacity = '0.5';
-                row.title = 'нет прав магазина' + (since ? ' с ' + since : '');
+                row.title = planBlocked
+                    ? 'недоступно на тарифе «' + planName + '»'
+                    : 'нет прав магазина' + (since ? ' с ' + since : '');
                 if (sel) sel.disabled = true;
             } else {
                 row.style.opacity = '';
                 row.title = '';
                 if (sel) sel.disabled = false;
+            }
+        });
+        // Групповые тумблеры классов: блокируются, если ни один тул группы+класса
+        // не проходит план (state сохраняется — сервер применит замок).
+        const byGroup = {};
+        for (const t of (AIKeys._toolMeta || [])) (byGroup[t.group] = byGroup[t.group] || []).push(t);
+        root.querySelectorAll('.pol-group').forEach(gEl => {
+            const g = gEl.dataset.group;
+            for (const [cls] of AIKeys.POL_CLASSES) {
+                const cb = gEl.querySelector(`[data-pol-g="${g}"][data-pol-c="${cls}"]`);
+                if (!cb) continue;
+                if (!planCsv) {
+                    cb.disabled = false;
+                    cb.title = '';
+                    cb.style.opacity = '';
+                    continue;
+                }
+                const anyAllowed = (byGroup[g] || []).some(t => t.class === cls && Plans.toolAllowedByPlan(planCsv, t.name, t));
+                cb.disabled = !anyAllowed;
+                cb.title = anyAllowed ? '' : 'недоступно на тарифе «' + planName + '»';
+                cb.style.opacity = anyAllowed ? '' : '0.5';
             }
         });
         AIKeys.polChips(prefix);
@@ -104,6 +139,14 @@ const AIKeys = {
             else if (sel.value === '1') cmdAllow++;
         });
         const parts = [];
+        // Чипс тарифного замка: сколько инструментов недоступно на тарифе магазина.
+        if (AIKeys._planName && AIKeys._planCsv) {
+            let blocked = 0;
+            for (const t of (AIKeys._toolMeta || [])) {
+                if (!Plans.toolAllowedByPlan(AIKeys._planCsv, t.name, t)) blocked++;
+            }
+            if (blocked) parts.push('🔒 Тариф «' + AIKeys._planName + '»: недоступно ' + blocked + ' инструм.');
+        }
         if (writeOff) parts.push('изменение выкл в ' + writeOff + ' группах');
         if (delOff) parts.push('удаление выкл в ' + delOff + ' группах');
         if (cmdDeny) parts.push('запрещено ' + cmdDeny + ' команд');
@@ -566,12 +609,30 @@ const AIKeys = {
         if (shop && !conn.value) {
             conn.value = AIKeys.slugify(shop.name || shop.shop_url);
         }
-        AIKeys.polGrey(prefix); // смена магазина → пересчёт серых позиций
+        AIKeys.polGrey(prefix); // смена магазина → пересчёт серых позиций (capabilities без плана)
+        AIKeys._loadPlanGrey(prefix, sel.value); // затем async-догрузка тарифа магазина
+    },
+
+    // Тариф выбранного магазина → серинг тарифного замка. Guard гонки: shopID
+    // фиксируется до await, после resolve сверяется — быстрое переключение
+    // магазинов не оставит серое от чужого тарифа.
+    async _loadPlanGrey(prefix, shopID) {
+        const seq = ++this._planReqSeq;
+        const plan = await Plans.planForShop(shopID);
+        if (seq !== this._planReqSeq) return;
+        this._planCsv = plan ? (plan.allowed_tools || '') : '';
+        this._planName = plan ? (plan.name || '') : '';
+        this.polGrey(prefix);
     },
 
     showForm() {
+        Plans.invalidatePlanCache(); // тариф мог смениться с прошлого открытия
+        this._planCsv = '';
+        this._planName = '';
         document.getElementById('aikey-form').style.display = 'block';
         AIKeys.polLoad('aikey', { default: 'allow', groups: {}, commands: {} });
+        const sel = document.getElementById('aikey-shop');
+        if (sel && sel.value) AIKeys._loadPlanGrey('aikey', sel.value);
     },
 
     hideForm() {
@@ -581,6 +642,9 @@ const AIKeys = {
     edit(id) {
         const k = AIKeys._lastKeys.find(x => x.id === id);
         if (!k) return;
+        Plans.invalidatePlanCache();
+        this._planCsv = '';
+        this._planName = '';
         document.getElementById('edit-aikey-id').value = id;
         document.getElementById('edit-aikey-name').value = k.name || '';
         document.getElementById('edit-aikey-pdn').checked = !!k.pdn_enabled;
@@ -588,6 +652,7 @@ const AIKeys = {
         document.getElementById('edit-aikey-shop').innerHTML =
             '<option value="">— Выберите магазин —</option>' + AIKeys.shopOptions(k.shop_id || '');
         AIKeys.polLoad('edit-aikey', AIKeys.parsePolicy(k.command_policy)); // после shop-select: polGrey зависит от магазина
+        AIKeys._loadPlanGrey('edit-aikey', k.shop_id || ''); // async-догрузка тарифа магазина ключа
         document.getElementById('edit-aikey-conn').value = k.connection_name || '';
         AIKeys._configAlias = k.connection_name || '';
 

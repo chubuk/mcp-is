@@ -7,12 +7,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/chubuk/mcp-is/internal/storage"
 )
 
 func setupAIKeyHandler() (*AIKeyHandler, *mockAIKeyRepo, *mockShopRepo) {
 	keys := newMockAIKeyRepo()
 	shops := newMockShopRepo()
-	return NewAIKeyHandler(keys, shops, 20), keys, shops
+	return NewAIKeyHandler(keys, shops, &fixedPlanSource{}, 20), keys, shops
 }
 
 func ptr(s string) *string { return &s }
@@ -310,7 +312,7 @@ func TestAIKeyDelete_ForeignUser(t *testing.T) {
 func TestAIKeyCreate_Limit(t *testing.T) {
 	keys := newMockAIKeyRepo()
 	shops := newMockShopRepo()
-	h := NewAIKeyHandler(keys, shops, 2)
+	h := NewAIKeyHandler(keys, shops, &fixedPlanSource{}, 2)
 	shop, _ := shops.Create("user-1", "Ромашка", "r.myinsales.ru", "ik", "ip", true, false, false, false)
 
 	for i := 0; i < 2; i++ {
@@ -377,5 +379,28 @@ func TestAIKeyRotate_ForeignUser(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Errorf("foreign rotate: got %d, want 404", w.Code)
+	}
+}
+
+func TestAIKeyCreate_PlanKeyLimit(t *testing.T) {
+	keys := newMockAIKeyRepo()
+	shops := newMockShopRepo()
+	plans := &fixedPlanSource{plan: &storage.Plan{Name: "Старт", MaxAIKeys: 2}}
+	h := NewAIKeyHandler(keys, shops, plans, 0) // per-user лимит выключен — проверяем тариф
+	shop, _ := shops.Create("user-1", "Ромашка", "r2.myinsales.ru", "ik", "ip", true, false, false, false)
+
+	createAIKey(t, h, "user-1", shop.ID)
+	createAIKey(t, h, "user-1", shop.ID)
+
+	body, _ := json.Marshal(AIKeyRequest{Name: ptr("k3"), ShopID: ptr(shop.ID)})
+	req := httptest.NewRequest(http.MethodPost, "/api/ai-keys", bytes.NewReader(body))
+	req = req.WithContext(withUserID(req.Context(), "user-1"))
+	w := httptest.NewRecorder()
+	h.Create(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("plan key limit: got %d, want 403: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "Старт") {
+		t.Error("error must mention plan name")
 	}
 }

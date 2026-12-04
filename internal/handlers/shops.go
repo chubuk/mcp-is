@@ -21,11 +21,12 @@ type ShopHandler struct {
 	aiKeyRepo storage.AIKeyRepositoryInterface
 	aes       *auth.AESCipher
 	mcpServer *mcp.MCPServer
-	maxShops  int // manual creation quota (0 = unlimited)
+	plans     shopPlanSource // тариф магазина: ПДн-замок (nil в части тестов)
+	maxShops  int            // manual creation quota (0 = unlimited)
 }
 
-func NewShopHandler(shopRepo storage.ShopRepositoryInterface, aiKeyRepo storage.AIKeyRepositoryInterface, aes *auth.AESCipher, mcpServer *mcp.MCPServer, maxShops int) *ShopHandler {
-	return &ShopHandler{shopRepo: shopRepo, aiKeyRepo: aiKeyRepo, aes: aes, mcpServer: mcpServer, maxShops: maxShops}
+func NewShopHandler(shopRepo storage.ShopRepositoryInterface, aiKeyRepo storage.AIKeyRepositoryInterface, aes *auth.AESCipher, mcpServer *mcp.MCPServer, plans shopPlanSource, maxShops int) *ShopHandler {
+	return &ShopHandler{shopRepo: shopRepo, aiKeyRepo: aiKeyRepo, aes: aes, mcpServer: mcpServer, plans: plans, maxShops: maxShops}
 }
 
 type ShopRequest struct {
@@ -48,6 +49,7 @@ type ShopResponse struct {
 	IsReadOnly     bool   `json:"is_read_only"`
 	IsDeleteDenied bool   `json:"is_delete_denied"`
 	PDNEnabled     bool   `json:"pdn_enabled"`
+	PDNLocked      bool   `json:"pdn_locked,omitempty"` // замок тарифа: тумблер заблокирован
 	HasPass        bool   `json:"has_password"`
 	Jurisdiction   string `json:"jurisdiction,omitempty"`
 	BillingStatus  string `json:"billing_status,omitempty"`
@@ -97,6 +99,18 @@ func (h *ShopHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// ПДн-замок тарифа: новый магазин получает дефолтный тариф — при замке защита
+	// ПДн включена принудительно (переключатель недоступен, см. pdn_locked в ответе).
+	locked := false
+	if h.plans != nil {
+		if plan, err := h.plans.PlanForShop(r.Context(), ""); err == nil {
+			locked = plan.PDNLock
+			if locked {
+				req.PDNEnabled = true
+			}
+		}
+	}
+
 	shop, err := h.shopRepo.Create(userID, req.Name, req.ShopURL, req.APIKeyID, encrypted, req.IsDefault, req.IsReadOnly, req.PDNEnabled, req.IsDeleteDenied)
 	if err != nil {
 		slog.Warn("create shop failed", "error", err)
@@ -108,7 +122,7 @@ func (h *ShopHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// Async probe прав ключа (не блокируем создание).
 	h.probeAsync(shop.ID, shop.ShopURL, shop.APIKeyID, *req.APIPassword, false)
 	writeJSON(w, http.StatusCreated, ShopResponse{
-		ID: shop.ID, Name: shop.Name, ShopURL: shop.ShopURL, APIKeyID: shop.APIKeyID, IsDefault: shop.IsDefault, IsReadOnly: shop.IsReadOnly, IsDeleteDenied: shop.IsDeleteDenied, PDNEnabled: shop.PDNEnabled,
+		ID: shop.ID, Name: shop.Name, ShopURL: shop.ShopURL, APIKeyID: shop.APIKeyID, IsDefault: shop.IsDefault, IsReadOnly: shop.IsReadOnly, IsDeleteDenied: shop.IsDeleteDenied, PDNEnabled: shop.PDNEnabled, PDNLocked: locked,
 	})
 }
 
@@ -181,10 +195,18 @@ func (h *ShopHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// ПДн-замок тарифа по магазинам пользователя (один запрос; ошибка — без замков).
+	pdnLocks := map[string]bool{}
+	if h.plans != nil {
+		if m, err := h.plans.PDNLockByUser(r.Context(), userID); err == nil {
+			pdnLocks = m
+		}
+	}
+
 	result := make([]ShopResponse, len(shops))
 	for i, s := range shops {
 		resp := ShopResponse{
-			ID: s.ID, Name: s.Name, ShopURL: s.ShopURL, APIKeyID: s.APIKeyID, IsDefault: s.IsDefault, IsReadOnly: s.IsReadOnly, IsDeleteDenied: s.IsDeleteDenied, PDNEnabled: s.PDNEnabled, CreatedAt: s.CreatedAt,
+			ID: s.ID, Name: s.Name, ShopURL: s.ShopURL, APIKeyID: s.APIKeyID, IsDefault: s.IsDefault, IsReadOnly: s.IsReadOnly, IsDeleteDenied: s.IsDeleteDenied, PDNEnabled: s.PDNEnabled, PDNLocked: pdnLocks[s.ID], CreatedAt: s.CreatedAt,
 			HasPass:       s.APIPasswordEncrypted != "",
 			BillingStatus: s.BillingStatus,
 			BillingPayURL: s.BillingPayURL,
@@ -254,6 +276,18 @@ func (h *ShopHandler) Update(w http.ResponseWriter, r *http.Request) {
 		req.APIKeyID = existing.APIKeyID
 	}
 
+	// ПДн-замок тарифа: попытка отключить защиту → 409; замок в ответе — для бейджа SPA.
+	locked := false
+	if h.plans != nil {
+		if plan, err := h.plans.PlanForShop(r.Context(), shopID); err == nil {
+			locked = plan.PDNLock
+			if locked && !req.PDNEnabled {
+				writeJSON(w, http.StatusConflict, ShopResponse{Error: "Защита персональных данных включена тарифом и не может быть отключена"})
+				return
+			}
+		}
+	}
+
 	if err := h.shopRepo.Update(shopID, req.Name, req.ShopURL, req.APIKeyID, encrypted, req.IsDefault, req.IsReadOnly, req.PDNEnabled, req.IsDeleteDenied); err != nil {
 		writeJSON(w, http.StatusInternalServerError, ShopResponse{Error: "failed to update shop"})
 		return
@@ -264,7 +298,7 @@ func (h *ShopHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.probeAsync(shopID, req.ShopURL, req.APIKeyID, *req.APIPassword, true)
 	}
 
-	writeJSON(w, http.StatusOK, ShopResponse{ID: shopID, Name: req.Name, ShopURL: req.ShopURL, APIKeyID: req.APIKeyID, IsDefault: req.IsDefault, IsReadOnly: req.IsReadOnly, IsDeleteDenied: req.IsDeleteDenied, PDNEnabled: req.PDNEnabled, HasPass: encrypted != ""})
+	writeJSON(w, http.StatusOK, ShopResponse{ID: shopID, Name: req.Name, ShopURL: req.ShopURL, APIKeyID: req.APIKeyID, IsDefault: req.IsDefault, IsReadOnly: req.IsReadOnly, IsDeleteDenied: req.IsDeleteDenied, PDNEnabled: req.PDNEnabled, PDNLocked: locked, HasPass: encrypted != ""})
 }
 
 func (h *ShopHandler) Delete(w http.ResponseWriter, r *http.Request) {

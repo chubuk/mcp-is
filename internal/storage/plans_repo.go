@@ -13,9 +13,11 @@ import (
 type Plan struct {
 	ID           string
 	Name         string
-	Price        int // ₽/мес; 0 = billing отключён
-	MonthlyLimit int // 0 = безлимит
-	AllowedTools string
+	Price        int    // ₽/мес; 0 = billing отключён
+	MonthlyLimit int    // 0 = безлимит
+	MaxAIKeys    int    // лимит ИИ-ключей магазина; 0 = безлимит
+	PDNLock      bool   // ПДн-защита включена принудительно (тумблер магазина заблокирован)
+	AllowedTools string // CSV тулов; '' = все; токены group:/class: см. mcp.PlanAllowsTool
 	IsDefault    bool
 	SortOrder    int
 	CreatedAt    string
@@ -30,11 +32,11 @@ func NewPlanRepository(db *pgxpool.Pool) *PlanRepository {
 	return &PlanRepository{db: db}
 }
 
-const planCols = `id, name, price, monthly_limit, allowed_tools, is_default, sort_order, created_at::text, updated_at::text`
+const planCols = `id, name, price, monthly_limit, max_ai_keys, pdn_lock, allowed_tools, is_default, sort_order, created_at::text, updated_at::text`
 
 func scanPlan(row pgxRow) (*Plan, error) {
 	var p Plan
-	if err := row.Scan(&p.ID, &p.Name, &p.Price, &p.MonthlyLimit, &p.AllowedTools, &p.IsDefault, &p.SortOrder, &p.CreatedAt, &p.UpdatedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.Name, &p.Price, &p.MonthlyLimit, &p.MaxAIKeys, &p.PDNLock, &p.AllowedTools, &p.IsDefault, &p.SortOrder, &p.CreatedAt, &p.UpdatedAt); err != nil {
 		return nil, err
 	}
 	return &p, nil
@@ -80,9 +82,9 @@ func (r *PlanRepository) List(ctx context.Context) ([]Plan, error) {
 
 func (r *PlanRepository) Create(ctx context.Context, p *Plan) (*Plan, error) {
 	created, err := scanPlan(r.db.QueryRow(ctx,
-		`INSERT INTO plans (name, price, monthly_limit, allowed_tools, is_default, sort_order)
-		 VALUES ($1,$2,$3,$4,$5,$6) RETURNING `+planCols,
-		p.Name, p.Price, p.MonthlyLimit, p.AllowedTools, p.IsDefault, p.SortOrder))
+		`INSERT INTO plans (name, price, monthly_limit, max_ai_keys, pdn_lock, allowed_tools, is_default, sort_order)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+planCols,
+		p.Name, p.Price, p.MonthlyLimit, p.MaxAIKeys, p.PDNLock, p.AllowedTools, p.IsDefault, p.SortOrder))
 	if err != nil {
 		return nil, fmt.Errorf("create plan: %w", err)
 	}
@@ -101,9 +103,9 @@ func (r *PlanRepository) EnsureSingleDefault(ctx context.Context, planID string)
 
 func (r *PlanRepository) Update(ctx context.Context, id string, p *Plan) (*Plan, error) {
 	updated, err := scanPlan(r.db.QueryRow(ctx,
-		`UPDATE plans SET name=$2, price=$3, monthly_limit=$4, allowed_tools=$5, is_default=$6, sort_order=$7, updated_at=NOW()
+		`UPDATE plans SET name=$2, price=$3, monthly_limit=$4, max_ai_keys=$5, pdn_lock=$6, allowed_tools=$7, is_default=$8, sort_order=$9, updated_at=NOW()
 		 WHERE id=$1 RETURNING `+planCols,
-		id, p.Name, p.Price, p.MonthlyLimit, p.AllowedTools, p.IsDefault, p.SortOrder))
+		id, p.Name, p.Price, p.MonthlyLimit, p.MaxAIKeys, p.PDNLock, p.AllowedTools, p.IsDefault, p.SortOrder))
 	if err != nil {
 		return nil, fmt.Errorf("update plan: %w", err)
 	}
@@ -143,8 +145,14 @@ func (r *PlanRepository) SeedDefaults(ctx context.Context, legacyPrice int) erro
 	if n == 0 {
 		for i, p := range []Plan{
 			// Дешевле «+1 ключ API» в InSales (1299 ₽/мес) — ценовое преимущество Старта.
-			{Name: "Старт", Price: 990, MonthlyLimit: 3000, SortOrder: 1, IsDefault: true},
-			{Name: "Профи", Price: 2490, MonthlyLimit: 10000, SortOrder: 2},
+			// Старт: чтение всего + запись товаров/заказов/клиентов, без delete; ПДн-замок.
+			{Name: "Старт", Price: 990, MonthlyLimit: 3000, MaxAIKeys: 3, PDNLock: true,
+				AllowedTools: "class:read,group:catalog:write,group:orders:write,group:clients:write",
+				SortOrder:    1, IsDefault: true},
+			// Профи: всё кроме admin-групп (склады/файлы/домены/настройки/задачи) и интеграций.
+			{Name: "Профи", Price: 2490, MonthlyLimit: 10000, MaxAIKeys: 10,
+				AllowedTools: "group:catalog,group:seo,group:properties,group:categories_collections,group:orders,group:clients,group:blog,group:pages,group:menus_nav,group:reviews,group:discounts,group:delivery_payments",
+				SortOrder:    2},
 			{Name: "Безлимит", Price: 4990, MonthlyLimit: 0, SortOrder: 3},
 		} {
 			if i == 0 && legacyPrice > 0 {
@@ -168,6 +176,50 @@ func (r *PlanRepository) SeedDefaults(ctx context.Context, legacyPrice int) erro
 		return fmt.Errorf("backfill plan_id: %w", err)
 	}
 	return nil
+}
+
+// planColsP — planCols с алиасом p для JOIN-запросов (created_at/updated_at есть и в shops).
+const planColsP = `p.id, p.name, p.price, p.monthly_limit, p.max_ai_keys, p.pdn_lock, p.allowed_tools, p.is_default, p.sort_order, p.created_at::text, p.updated_at::text`
+
+// PlanForShop возвращает тариф магазина (plan_id или дефолтный); shopID == "" —
+// дефолтный тариф (для магазина, которого ещё нет). Та же COALESCE-семантика, что в authSelectSQL.
+func (r *PlanRepository) PlanForShop(ctx context.Context, shopID string) (*Plan, error) {
+	if shopID != "" {
+		p, err := scanPlan(r.db.QueryRow(ctx,
+			`SELECT `+planColsP+` FROM plans p JOIN shops s ON s.plan_id = p.id WHERE s.id = $1`, shopID))
+		if err == nil {
+			return p, nil
+		}
+		// shop без plan_id → дефолтный (как COALESCE в authSelectSQL)
+	}
+	p, err := scanPlan(r.db.QueryRow(ctx,
+		`SELECT `+planCols+` FROM plans WHERE is_default ORDER BY sort_order LIMIT 1`))
+	if err != nil {
+		return nil, fmt.Errorf("plan for shop: %w", err)
+	}
+	return p, nil
+}
+
+// PDNLockByUser — карта shop_id → pdn_lock тарифа (для бейджа/блокировки тумблера в SPA-списке).
+func (r *PlanRepository) PDNLockByUser(ctx context.Context, userID string) (map[string]bool, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT s.id, COALESCE(p.pdn_lock,false) FROM shops s
+		 LEFT JOIN plans p ON p.id = COALESCE(s.plan_id, (SELECT id FROM plans WHERE is_default ORDER BY sort_order LIMIT 1))
+		 WHERE s.user_id = $1`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("pdn lock by user: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var lock bool
+		if err := rows.Scan(&id, &lock); err != nil {
+			return nil, fmt.Errorf("scan pdn lock: %w", err)
+		}
+		out[id] = lock
+	}
+	return out, rows.Err()
 }
 
 // --- shop plan state ---
