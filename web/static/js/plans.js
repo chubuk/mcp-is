@@ -22,6 +22,13 @@ const Plans = {
         return Number(v || 0) === 0 ? 'безлимит' : String(v);
     },
 
+    // Список инструментов с пробелами после запятых — читается и переносится по словам.
+    toolsList(p) {
+        const csv = String(p.allowed_tools || '').trim();
+        if (!csv) return 'все';
+        return csv.split(',').map(s => s.trim()).filter(Boolean).join(', ');
+    },
+
     // Группы инструментов для матрицы тарифа (группа service всегда доступна — не в матрице).
     TOOL_GROUPS: [
         ['catalog', 'Каталог товаров'],
@@ -84,7 +91,7 @@ const Plans = {
             else ['read', 'write', 'delete'].forEach(c => { if (s[c]) toks.push('group:' + g + ':' + c); });
         });
         (extras || st.extra || []).forEach(t => toks.push(t));
-        return toks.join(',');
+        return toks.join(', '); // с пробелами — сервер TrimSpace'ит, человек читает
     },
 
     _toolMatrixHTML(st) {
@@ -94,10 +101,22 @@ const Plans = {
             <td data-label="Чтение">${cell(g, 'read')}</td>
             <td data-label="Запись">${cell(g, 'write')}</td>
             <td data-label="Удаление">${cell(g, 'delete')}</td></tr>`).join('');
+        // Глобальная строка классов (class:*-токены): иначе пресеты «Только чтение /
+        // Классика / Всё» включают чтение, а матрица этого не показывает.
+        const clsCell = c => `<input type="checkbox" aria-label="все группы ${esc(c)}" ${st.cls[c] ? 'checked' : ''} onchange="Plans._clsToggle('${esc(c)}',this.checked)">`;
+        const globalRow = `<tr style="font-weight:600"><td data-label="Группа">Все группы (глобально)</td>
+            <td data-label="Чтение">${clsCell('read')}</td>
+            <td data-label="Запись">${clsCell('write')}</td>
+            <td data-label="Удаление">${clsCell('delete')}</td></tr>`;
         // eslint-disable-next-line no-unsanitized/property -- esc() в шаблоне
         document.getElementById('plan-tools-matrix').innerHTML = `<div class="table-wrap"><table class="table">
             <thead><tr><th>Группа</th><th>Чтение</th><th>Запись</th><th>Удаление</th></tr></thead>
-            <tbody>${rows}</tbody></table></div>`;
+            <tbody>${globalRow}${rows}</tbody></table></div>`;
+    },
+
+    _clsToggle(c, on) {
+        this._toolState.cls[c] = on;
+        this._syncToolCSV();
     },
 
     _toolToggle(g, c, on) {
@@ -185,9 +204,9 @@ const Plans = {
                 <td data-label="Цена">${this.fmtMoney(p.price)}</td>
                 <td data-label="Лимит">${this.fmtLimit(p.monthly_limit)}</td>
                 <td data-label="Ключи">${this.fmtKeys(p.max_ai_keys)}</td>
-                <td data-label="Инструменты">${p.allowed_tools ? '<code style="font-size:12px">' + esc(p.allowed_tools) + '</code>' : 'все'}</td>
+                <td data-label="Инструменты" style="max-width:240px"><span style="display:block;overflow-wrap:anywhere;font-size:12px">${esc(this.toolsList(p))}</span></td>
                 <td data-label="Порядок">${esc(p.sort_order)}</td>
-                <td data-label="">
+                <td data-label="" style="white-space:nowrap">
                     <button class="btn btn--ghost btn--sm" onclick="Plans.editForm('${esc(p.id)}')">✏️ Ред.</button>
                     <button class="btn btn--danger btn--sm" onclick="Plans.remove('${esc(p.id)}')">🗑️</button>
                 </td>
@@ -213,7 +232,7 @@ const Plans = {
                 <div class="form-group"><label><input type="checkbox" id="plan-pdn-lock"> 🔒 Замок ПДн — защита персональных данных включена принудительно (тумблер магазина заблокирован; действует и на триале)</label></div>
                 <div class="form-group">
                     <label><input type="checkbox" id="plan-tools-restrict" onchange="Plans._onRestrict(this.checked)"> Ограничить список инструментов</label>
-                    <span class="form-check-hint">Пустой список = все инструменты. Группа «Служебные» (search_insales_tools, call_insales_tool, store_info) доступна на любом тарифе.</span>
+                    <span class="form-check-hint">Галка в матрице = <strong>разрешение</strong> (белый список: отмечено — доступно агенту, не отмечено — скрыто). Выключенный лимитер = все инструменты. Группа «Служебные» (search_insales_tools, call_insales_tool, store_info) доступна на любом тарифе.</span>
                 </div>
                 <div id="plan-tools-block" style="display:none">
                     <div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap">
