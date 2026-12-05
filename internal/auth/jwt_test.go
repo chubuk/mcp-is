@@ -8,7 +8,7 @@ import (
 func TestJWTManager_GenerateAndValidate(t *testing.T) {
 	mgr := NewJWTManager("test-secret-key-32-bytes-long!!", 0)
 
-	token, err := mgr.GenerateToken("user-123", "testuser", "user")
+	token, err := mgr.GenerateToken("user-123", "testuser", "user", 0)
 	if err != nil {
 		t.Fatalf("GenerateToken failed: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestJWTManager_WrongSecret(t *testing.T) {
 	mgr1 := NewJWTManager("secret-one", 0)
 	mgr2 := NewJWTManager("secret-two", 0)
 
-	token, _ := mgr1.GenerateToken("user-1", "user1", "user")
+	token, _ := mgr1.GenerateToken("user-1", "user1", "user", 0)
 
 	_, err := mgr2.ValidateToken(token)
 	if err == nil {
@@ -63,7 +63,7 @@ func TestJWTManager_WrongSecret(t *testing.T) {
 func TestJWTManager_GenerateTokenWithImpersonator(t *testing.T) {
 	mgr := NewJWTManager("test-secret-key", 0)
 
-	token, err := mgr.GenerateTokenWithImpersonator("user-1", "user1", "user", "admin-1")
+	token, err := mgr.GenerateTokenWithImpersonator("user-1", "user1", "user", 0, "admin-1")
 	if err != nil {
 		t.Fatalf("GenerateTokenWithImpersonator failed: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestJWTManager_GenerateTokenWithImpersonator(t *testing.T) {
 func TestJWTManager_GenerateToken_NoImpersonator(t *testing.T) {
 	mgr := NewJWTManager("test-secret-key", 0)
 
-	token, err := mgr.GenerateToken("user-1", "user1", "admin")
+	token, err := mgr.GenerateToken("user-1", "user1", "admin", 0)
 	if err != nil {
 		t.Fatalf("GenerateToken failed: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestJWTManager_GenerateToken_NoImpersonator(t *testing.T) {
 func TestJWTManager_ImpersonatorID_EmptyString(t *testing.T) {
 	mgr := NewJWTManager("test-secret-key", 0)
 
-	token, err := mgr.GenerateTokenWithImpersonator("user-1", "user1", "user", "")
+	token, err := mgr.GenerateTokenWithImpersonator("user-1", "user1", "user", 0, "")
 	if err != nil {
 		t.Fatalf("GenerateTokenWithImpersonator failed: %v", err)
 	}

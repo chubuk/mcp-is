@@ -130,6 +130,14 @@ func RunMigrations(pool *pgxpool.Pool) {
 		 WHERE is_default AND allowed_tools = ''`,
 		// v1.1.0 — компед-пользователи (отмена проверки оплаты тарифа админом)
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_exempt BOOLEAN NOT NULL DEFAULT FALSE`,
+		// v1.1.1 — security audit: token_version = отзыв всех JWT при смене пароля;
+		// reset-токены хранятся только как SHA-256 хеш (plaintext-токены инвалидируются).
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS token_hash TEXT`,
+		`DELETE FROM password_resets WHERE token_hash IS NULL`,
+		`ALTER TABLE password_resets DROP COLUMN IF EXISTS token`,
+		`DROP INDEX IF EXISTS idx_password_resets_token`,
+		`CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets(token_hash)`,
 	}
 
 	for i, migration := range migrations {

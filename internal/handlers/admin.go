@@ -357,7 +357,7 @@ func (h *AdminHandler) Impersonate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.jwtMgr.GenerateTokenWithImpersonator(target.ID, target.Nickname, target.Role, callerID)
+	token, err := h.jwtMgr.GenerateTokenWithImpersonator(target.ID, target.Nickname, target.Role, target.TokenVersion, callerID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, UserResponse{Error: "failed to generate token"})
 		return
@@ -386,7 +386,7 @@ func (h *AdminHandler) StopImpersonate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.jwtMgr.GenerateToken(admin.ID, admin.Nickname, admin.Role)
+	token, err := h.jwtMgr.GenerateToken(admin.ID, admin.Nickname, admin.Role, admin.TokenVersion)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, UserResponse{Error: "failed to generate token"})
 		return

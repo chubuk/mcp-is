@@ -478,7 +478,7 @@ func (h *AppHandler) ExchangeCode(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid code"})
 		return
 	}
-	token, err := h.jwt.GenerateToken(user.ID, user.Nickname, user.Role)
+	token, err := h.jwt.GenerateToken(user.ID, user.Nickname, user.Role, user.TokenVersion)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 		return
@@ -600,7 +600,7 @@ func (h *AppHandler) LinkCodeVerify(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 			return
 		}
-		if err := h.users.UpdatePassword(user.ID, string(hash)); err != nil {
+		if _, err := h.users.UpdatePassword(user.ID, string(hash)); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 			return
 		}

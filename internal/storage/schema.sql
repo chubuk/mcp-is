@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role TEXT DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
     is_active BOOLEAN DEFAULT TRUE,
+    token_version INTEGER NOT NULL DEFAULT 0,
     require_password_change BOOLEAN DEFAULT FALSE,
     email_verified BOOLEAN NOT NULL DEFAULT TRUE,
     billing_exempt BOOLEAN NOT NULL DEFAULT FALSE,
@@ -63,16 +64,16 @@ CREATE TABLE IF NOT EXISTS ai_keys (
 CREATE INDEX IF NOT EXISTS idx_ai_keys_hash ON ai_keys(key_hash);
 CREATE INDEX IF NOT EXISTS idx_ai_keys_user_id ON ai_keys(user_id);
 
--- Password reset tokens
+-- Password reset tokens (хранится только SHA-256 хеш, plaintext уходит в письмо)
 CREATE TABLE IF NOT EXISTS password_resets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    token TEXT UNIQUE NOT NULL,
+    token_hash TEXT UNIQUE NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token);
+CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets(token_hash);
 CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);
 
 -- Server settings (domain, HTTPS, cert info)

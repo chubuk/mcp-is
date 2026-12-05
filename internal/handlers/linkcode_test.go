@@ -63,7 +63,7 @@ func TestRegister_VerifyBeforeUse(t *testing.T) {
 
 	// Гейт: даже зная пароль (атакующий задал его при регистрации), вход закрыт.
 	attHash, _ := bcrypt.GenerateFromPassword([]byte("AttackerPass1"), bcrypt.DefaultCost)
-	if err := repo.UpdatePassword(resp.UserID, string(attHash)); err != nil {
+	if _, err := repo.UpdatePassword(resp.UserID, string(attHash)); err != nil {
 		t.Fatal(err)
 	}
 	rec = postJSON(h.Login, LoginRequest{Login: "newbie", Password: "AttackerPass1"})

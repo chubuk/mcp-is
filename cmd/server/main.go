@@ -27,7 +27,11 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
 	logger.Init(cfg.LogLevel)
 
 	slog.Info("starting mcp-is server", "port", cfg.ServerPort)
@@ -147,9 +151,15 @@ func main() {
 	certbotSvc := certbot.NewCertbotService(settingsRepo)
 	scheduler := certbot.NewScheduler(certbotSvc, settingsRepo)
 
-	authRateLimiter := auth.NewRateLimiter(10, 1*time.Minute)
+	trustedProxies, err := auth.ParseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		slog.Error("invalid TRUSTED_PROXIES", "error", err)
+		os.Exit(1)
+	}
+
+	authRateLimiter := auth.NewRateLimiter(10, 1*time.Minute, trustedProxies)
 	// Флуд-защита почтовых операций (регистрация, коды, сброс пароля): 5/час на IP.
-	mailRateLimiter := auth.NewRateLimiter(5, 1*time.Hour)
+	mailRateLimiter := auth.NewRateLimiter(5, 1*time.Hour, trustedProxies)
 
 	mux := http.NewServeMux()
 
@@ -167,7 +177,12 @@ func main() {
 	mux.Handle("GET /autologin", authRateLimiter.Middleware(appHandler.Autologin))
 	mux.Handle("POST /api/exchange-code", authRateLimiter.Middleware(appHandler.ExchangeCode))
 
-	jwtMW := auth.JWTMiddleware(jwtMgr)
+	jwtMW := auth.JWTMiddleware(jwtMgr, func(ctx context.Context, userID string) (int, bool, error) {
+		var ver int
+		var active bool
+		err := pool.QueryRow(ctx, `SELECT token_version, is_active FROM users WHERE id = $1`, userID).Scan(&ver, &active)
+		return ver, active, err
+	})
 	mux.Handle("POST /api/change-password", jwtMW(http.HandlerFunc(authHandler.ChangePassword)))
 	mux.Handle("POST /api/force-change-password", jwtMW(http.HandlerFunc(authHandler.ForceChangePassword)))
 	mux.Handle("GET /api/me", jwtMW(http.HandlerFunc(appHandler.Me)))

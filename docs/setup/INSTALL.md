@@ -66,10 +66,11 @@ REGISTRATION_ENABLED=false
 # Режим доступа
 MCP_READ_ONLY=true
 
-# Auth: JWT secret (обязательно сменить в production!)
+# Auth: JWT secret — обязателен, минимум 32 байта, иначе сервер не стартует.
+# Генерация: openssl rand -hex 32
 JWT_SECRET=change-me-to-random-string
 
-# Auth: AES-GCM key для шифрования паролей InSales (32 байта!)
+# Auth: AES-GCM key для шифрования паролей InSales — обязателен, ровно 32 байта
 ENCRYPTION_KEY=12345678901234567890123456789012
 ```
 

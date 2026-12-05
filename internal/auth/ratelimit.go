@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -13,13 +14,33 @@ type RateLimiter struct {
 	requests map[string][]time.Time
 	limit    int
 	window   time.Duration
+	trusted  []*net.IPNet
 }
 
-func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
+// ParseTrustedProxies парсит CIDR-список; пустой список → дефолт (loopback + RFC1918):
+// без него все клиенты за nginx получают один ключ лимитера по IP прокси и
+// один атакующий заблокировал бы вход всем.
+func ParseTrustedProxies(cidrs []string) ([]*net.IPNet, error) {
+	if len(cidrs) == 0 {
+		cidrs = []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}
+	}
+	nets := make([]*net.IPNet, 0, len(cidrs))
+	for _, c := range cidrs {
+		_, ipnet, err := net.ParseCIDR(c)
+		if err != nil {
+			return nil, fmt.Errorf("parse trusted proxy CIDR %q: %w", c, err)
+		}
+		nets = append(nets, ipnet)
+	}
+	return nets, nil
+}
+
+func NewRateLimiter(limit int, window time.Duration, trusted []*net.IPNet) *RateLimiter {
 	rl := &RateLimiter{
 		requests: make(map[string][]time.Time),
 		limit:    limit,
 		window:   window,
+		trusted:  trusted,
 	}
 	go rl.cleanup()
 	return rl
@@ -84,21 +105,40 @@ func (rl *RateLimiter) cleanup() {
 	}
 }
 
+// clientIP доверяет X-Forwarded-For только когда соединение пришло с
+// доверенного прокси (nginx добавляет реальный IP последним элементом).
+// Иначе — RemoteAddr: клиент не может подделать ключ лимитера поддельным XFF.
+func (rl *RateLimiter) clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !rl.isTrusted(ip) {
+		return host
+	}
+	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+		parts := strings.Split(fwd, ",")
+		candidate := strings.TrimSpace(parts[len(parts)-1])
+		if net.ParseIP(candidate) != nil {
+			return candidate
+		}
+	}
+	return host
+}
+
+func (rl *RateLimiter) isTrusted(ip net.IP) bool {
+	for _, n := range rl.trusted {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 func (rl *RateLimiter) Middleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ip := r.RemoteAddr
-		if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-			// Take first IP (client) from X-Forwarded-For
-			if idx := strings.Index(fwd, ","); idx > 0 {
-				fwd = strings.TrimSpace(fwd[:idx])
-			}
-			// Basic validation: must be a valid IP
-			if net.ParseIP(fwd) != nil {
-				ip = fwd
-			}
-		}
-
-		if !rl.isAllowed(ip) {
+		if !rl.isAllowed(rl.clientIP(r)) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", "60")
 			w.WriteHeader(http.StatusTooManyRequests)

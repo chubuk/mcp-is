@@ -16,11 +16,11 @@
     <a href="#app" class="skip-link">К основному содержимому</a>
     <div id="impersonate-banner" class="banner--warn" style="display:none">
         <span id="impersonate-text"></span>
-        <button type="button" class="btn btn--sm banner__action" onclick="App.stopImpersonate()">Выйти из аккаунта</button>
+        <button type="button" class="btn btn--sm banner__action" id="impersonate-exit">Выйти из аккаунта</button>
     </div>
     <header class="header" id="header" style="display:none">
         <a href="/" class="header__logo">MCP IS</a>
-        <button type="button" class="header__toggle" id="nav-toggle" aria-label="Меню" aria-controls="nav" aria-expanded="false" onclick="App.toggleNav()">☰</button>
+        <button type="button" class="header__toggle" id="nav-toggle" aria-label="Меню" aria-controls="nav" aria-expanded="false">☰</button>
         <nav class="header__nav" id="nav">
             <a href="/dashboard" class="nav-link" data-page="dashboard">Панель</a>
             <a href="/shops" class="nav-link" data-page="shops">Магазины</a>
@@ -38,7 +38,7 @@
         </nav>
         <div class="header__user">
             <span id="user-nickname"></span>
-            <button type="button" class="btn btn--sm" onclick="App.logout()">Выйти</button>
+            <button type="button" class="btn btn--sm" id="logout-btn">Выйти</button>
         </div>
     </header>
 
@@ -48,7 +48,7 @@
 
     <footer class="footer">
         <span id="footer-insales"></span>
-        <p>MCP IS v1.1.1 <button type="button" class="theme-toggle">Авто</button></p>
+        <p>MCP IS v1.1.2 <button type="button" class="theme-toggle">Авто</button></p>
     </footer>
 
     <script src="/vendor/quill/quill.min.js"></script>

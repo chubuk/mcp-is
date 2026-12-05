@@ -16,7 +16,7 @@ type UserRepositoryInterface interface {
 	UpdateRole(id, role string) error
 	UpdateStatus(id string, isActive bool) error
 	SetBillingExempt(ctx context.Context, id string, exempt bool) error
-	UpdatePassword(id, passwordHash string) error
+	UpdatePassword(id, passwordHash string) (int, error)
 	UpdateRequirePasswordChange(id string, value bool) error
 	UpdateEmailVerified(id string, verified bool) error
 	PurgeUnverified(olderThanSeconds int64) (int64, error)

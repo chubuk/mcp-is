@@ -21,6 +21,7 @@ type User struct {
 	RequirePasswordChange bool
 	EmailVerified         bool
 	BillingExempt         bool // оплата не требуется (компед, включается админом)
+	TokenVersion          int  // инкремент при смене пароля — отзыв всех ранее выданных JWT
 	CreatedAt             string
 	UpdatedAt             string
 }
@@ -53,9 +54,9 @@ func (r *UserRepository) GetByID(id string) (*User, error) {
 	var u User
 	err := r.db.QueryRow(context.Background(),
 		`SELECT id, nickname, COALESCE(email,''), COALESCE(phone,''),
-		        COALESCE(first_name,''), COALESCE(last_name,''), password_hash, role, is_active, require_password_change, email_verified, COALESCE(billing_exempt,false), created_at::text, updated_at::text
+		        COALESCE(first_name,''), COALESCE(last_name,''), password_hash, role, is_active, require_password_change, email_verified, COALESCE(billing_exempt,false), token_version, created_at::text, updated_at::text
 		 FROM users WHERE id = $1`, id,
-	).Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.EmailVerified, &u.BillingExempt, &u.CreatedAt, &u.UpdatedAt)
+	).Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.EmailVerified, &u.BillingExempt, &u.TokenVersion, &u.CreatedAt, &u.UpdatedAt)
 
 	if err != nil {
 		return nil, fmt.Errorf("user not found: %w", err)
@@ -80,9 +81,9 @@ func (r *UserRepository) GetByLogin(login string) (*User, error) {
 	var u User
 	err := r.db.QueryRow(context.Background(),
 		`SELECT id, nickname, COALESCE(email,''), COALESCE(phone,''),
-		        COALESCE(first_name,''), COALESCE(last_name,''), password_hash, role, is_active, require_password_change, email_verified, created_at::text, updated_at::text
+		        COALESCE(first_name,''), COALESCE(last_name,''), password_hash, role, is_active, require_password_change, email_verified, token_version, created_at::text, updated_at::text
 		 FROM users WHERE (LOWER(email) = LOWER($1) OR phone = $1 OR nickname = $1) AND is_active = TRUE`, login,
-	).Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.EmailVerified, &u.CreatedAt, &u.UpdatedAt)
+	).Scan(&u.ID, &u.Nickname, &u.Email, &u.Phone, &u.FirstName, &u.LastName, &u.PasswordHash, &u.Role, &u.IsActive, &u.RequirePasswordChange, &u.EmailVerified, &u.TokenVersion, &u.CreatedAt, &u.UpdatedAt)
 
 	if err != nil {
 		return nil, fmt.Errorf("user not found: %w", err)
@@ -188,10 +189,14 @@ func (r *UserRepository) Count() (int, error) {
 	return count, err
 }
 
-func (r *UserRepository) UpdatePassword(id, passwordHash string) error {
-	_, err := r.db.Exec(context.Background(),
-		`UPDATE users SET password_hash=$1, updated_at=NOW() WHERE id=$2`, passwordHash, id)
-	return err
+// UpdatePassword меняет пароль и инкрементирует token_version — все ранее
+// выданные JWT пользователя становятся недействительными (отзыв по audиту).
+func (r *UserRepository) UpdatePassword(id, passwordHash string) (int, error) {
+	var ver int
+	err := r.db.QueryRow(context.Background(),
+		`UPDATE users SET password_hash=$1, token_version=token_version+1, updated_at=NOW() WHERE id=$2 RETURNING token_version`,
+		passwordHash, id).Scan(&ver)
+	return ver, err
 }
 
 func (r *UserRepository) UpdateRequirePasswordChange(id string, value bool) error {
@@ -230,20 +235,20 @@ func (r *UserRepository) PurgeUnverified(olderThanSeconds int64) (int64, error) 
 	return tag.RowsAffected(), nil
 }
 
-func (r *UserRepository) CreateResetToken(userID, token string, expiresAt string) error {
+func (r *UserRepository) CreateResetToken(userID, tokenHash string, expiresAt string) error {
 	_, err := r.db.Exec(context.Background(),
-		`INSERT INTO password_resets (user_id, token, expires_at) VALUES ($1, $2, $3)`,
-		userID, token, expiresAt)
+		`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+		userID, tokenHash, expiresAt)
 	return err
 }
 
-func (r *UserRepository) GetByResetToken(token string) (*User, error) {
+func (r *UserRepository) GetByResetToken(tokenHash string) (*User, error) {
 	var u User
 	err := r.db.QueryRow(context.Background(),
 		`SELECT u.id, u.nickname, COALESCE(u.email,''), u.role
 		 FROM users u
 		 JOIN password_resets pr ON pr.user_id = u.id
-		 WHERE pr.token = $1 AND pr.expires_at > NOW()`, token,
+		 WHERE pr.token_hash = $1 AND pr.expires_at > NOW()`, tokenHash,
 	).Scan(&u.ID, &u.Nickname, &u.Email, &u.Role)
 	if err != nil {
 		return nil, fmt.Errorf("invalid or expired token: %w", err)

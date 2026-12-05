@@ -12,6 +12,7 @@ type JWTClaims struct {
 	Nickname       string `json:"nickname"`
 	Role           string `json:"role"`
 	ImpersonatorID string `json:"impersonator_id,omitempty"`
+	Ver            int    `json:"ver"` // users.token_version на момент выдачи; middleware сверяет с БД
 	jwt.RegisteredClaims
 }
 
@@ -27,16 +28,17 @@ func NewJWTManager(secret string, expiry time.Duration) *JWTManager {
 	return &JWTManager{secret: []byte(secret), expiry: expiry}
 }
 
-func (m *JWTManager) GenerateToken(userID, nickname, role string) (string, error) {
-	return m.GenerateTokenWithImpersonator(userID, nickname, role, "")
+func (m *JWTManager) GenerateToken(userID, nickname, role string, ver int) (string, error) {
+	return m.GenerateTokenWithImpersonator(userID, nickname, role, ver, "")
 }
 
-func (m *JWTManager) GenerateTokenWithImpersonator(userID, nickname, role, impersonatorID string) (string, error) {
+func (m *JWTManager) GenerateTokenWithImpersonator(userID, nickname, role string, ver int, impersonatorID string) (string, error) {
 	claims := JWTClaims{
 		UserID:         userID,
 		Nickname:       nickname,
 		Role:           role,
 		ImpersonatorID: impersonatorID,
+		Ver:            ver,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(m.expiry)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -20,6 +21,7 @@ type Config struct {
 	ReadOnly            bool
 	JWTSecret           string
 	EncryptionKey       string
+	TrustedProxies      []string // CIDR-список доверенных обратных прокси (X-Forwarded-For)
 	SMTPHost            string
 	SMTPPort            string
 	SMTPUser            string
@@ -39,7 +41,7 @@ type Config struct {
 	ReconcileBatch      int           // shops per reconcile tick
 }
 
-func Load() *Config {
+func Load() (*Config, error) {
 	_ = godotenv.Load()
 
 	cfg := &Config{
@@ -49,8 +51,9 @@ func Load() *Config {
 		InSalesAppKey:    getEnv("INSALES_APP_KEY", ""),
 		InSalesSecretKey: getEnv("INSALES_SECRET_KEY", ""),
 		ReadOnly:         getEnv("MCP_READ_ONLY", "true") == "true",
-		JWTSecret:        getEnv("JWT_SECRET", "change-me-in-production"),
-		EncryptionKey:    getEnv("ENCRYPTION_KEY", "change-me-32-bytes-key!!!"),
+		JWTSecret:        getEnv("JWT_SECRET", ""),
+		EncryptionKey:    getEnv("ENCRYPTION_KEY", ""),
+		TrustedProxies:   splitList(getEnv("TRUSTED_PROXIES", "")),
 		SMTPHost:         getEnv("SMTP_HOST", ""),
 		SMTPPort:         getEnv("SMTP_PORT", "587"),
 		SMTPUser:         getEnv("SMTP_USER", ""),
@@ -72,17 +75,18 @@ func Load() *Config {
 	}
 
 	// Security warnings
-	if cfg.JWTSecret == "change-me-in-production" {
-		slog.Warn("SECURITY: JWT_SECRET is using default value! Change it in .env for production!")
-	}
-	if cfg.EncryptionKey == "change-me-32-bytes-key!!!" {
-		slog.Warn("SECURITY: ENCRYPTION_KEY is using default value! Change it in .env for production!")
-	}
 	if cfg.Domain == "localhost" {
 		slog.Warn("SECURITY: DOMAIN is localhost — HTTPS will use self-signed certificate")
 	}
 
-	return cfg
+	// Hard-fail: запуск с известным/коротким секретом = подделка любых JWT
+	// (вплоть до role=super_admin). Сервер не должен стартовать.
+	// ENCRYPTION_KEY валидирует NewAESCipher (ровно 32 байта) — дубликат не нужен.
+	if len(cfg.JWTSecret) < 32 {
+		return nil, fmt.Errorf("JWT_SECRET is required and must be at least 32 bytes (see .env.example)")
+	}
+
+	return cfg, nil
 }
 
 // AppModeEnabled reports whether the InSales external-application mode is configured.
@@ -94,7 +98,11 @@ func parseOrigins(origins string) []string {
 	if origins == "*" {
 		return []string{"*"}
 	}
-	parts := strings.Split(origins, ",")
+	return splitList(origins)
+}
+
+func splitList(s string) []string {
+	parts := strings.Split(s, ",")
 	result := make([]string, 0, len(parts))
 	for _, p := range parts {
 		p = strings.TrimSpace(p)

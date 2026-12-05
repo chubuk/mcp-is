@@ -168,15 +168,16 @@ func (m *mockUserRepo) SetBillingExempt(ctx context.Context, id string, exempt b
 	return fmt.Errorf("not found")
 }
 
-func (m *mockUserRepo) UpdatePassword(id, passwordHash string) error {
+func (m *mockUserRepo) UpdatePassword(id, passwordHash string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if u, ok := m.users[id]; ok {
 		u.PasswordHash = passwordHash
-		return nil
+		u.TokenVersion++
+		return u.TokenVersion, nil
 	}
-	return fmt.Errorf("not found")
+	return 0, fmt.Errorf("not found")
 }
 
 func (m *mockUserRepo) UpdateRequirePasswordChange(id string, value bool) error {

@@ -67,7 +67,7 @@ const authSelectSQL = `SELECT k.id, k.user_id, COALESCE(k.name,''), k.pdn_enable
 				 LEFT JOIN users u ON u.id = k.user_id
 				 LEFT JOIN plans p ON p.id = COALESCE(s.plan_id, (SELECT id FROM plans WHERE is_default ORDER BY sort_order LIMIT 1))
 				 LEFT JOIN LATERAL (SELECT ai.insales_id FROM app_installs ai WHERE ai.shop_id = s.id AND ai.status='installed' LIMIT 1) ai ON true
-				 WHERE k.key_hash = $1`
+				 WHERE k.key_hash = $1 AND COALESCE(u.is_active, TRUE)`
 
 func shouldUpdateLastUsed(keyID string) bool {
 	lastKeyUpdateMu.Lock()
@@ -105,7 +105,9 @@ func Chain(h http.Handler, middlewares ...func(http.Handler) http.Handler) http.
 func RequestIDMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-ID")
-		if id == "" {
+		// Клиентский ID валидируем: без ограничения в логи/заголовок попадает
+		// что угодно (спойлинг логов, раздувание записей).
+		if !validRequestID(id) {
 			b := make([]byte, 16)
 			rand.Read(b)
 			id = hex.EncodeToString(b)
@@ -114,6 +116,20 @@ func RequestIDMiddleware(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), RequestIDKey, id)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func validRequestID(id string) bool {
+	if len(id) == 0 || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // resourceMetadataURL — RFC 9728-метаданные ресурса: подставляются в challenge,
@@ -192,7 +208,12 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
-func JWTMiddleware(jwtMgr *JWTManager) func(http.Handler) http.Handler {
+// UserChecker сверяет токен с состоянием пользователя в БД: возвращает
+// текущий token_version и is_active. Определён здесь (на_consumere), реализация —
+// замыкание над pgxpool в main.
+type UserChecker func(ctx context.Context, userID string) (ver int, active bool, err error)
+
+func JWTMiddleware(jwtMgr *JWTManager, checkUser UserChecker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tokenStr := ""
@@ -208,6 +229,14 @@ func JWTMiddleware(jwtMgr *JWTManager) func(http.Handler) http.Handler {
 
 			claims, err := jwtMgr.ValidateToken(tokenStr)
 			if err != nil {
+				writeAuthError(w, http.StatusUnauthorized, `{"error":"invalid token"}`)
+				return
+			}
+
+			// Отзыв: токен старее token_version (смена пароля) либо пользователь
+			// заблокирован — 401, независимо от срока подписи.
+			ver, active, err := checkUser(r.Context(), claims.UserID)
+			if err != nil || !active || ver != claims.Ver {
 				writeAuthError(w, http.StatusUnauthorized, `{"error":"invalid token"}`)
 				return
 			}

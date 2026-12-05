@@ -68,7 +68,13 @@
 }
 ```
 
-**Ответ (200):** `{}`
+**Ответ (200):**
+```json
+{ "token": "свежий_JWT", "user_id": "..." }
+```
+
+> Смена пароля инкрементирует `token_version`: все прежние JWT пользователя
+> (включая другие сессии) отзываются, в ответе выдаётся новый токен.
 
 #### POST /api/forgot-password
 
@@ -90,7 +96,9 @@
 
 #### POST /api/reset-password
 
-Сброс пароля по токену.
+Сброс пароля по токену. Токен хранится на сервере только как SHA-256 хеш,
+одноразовый, срок жизни — 1 час. Сброс инкрементирует `token_version`
+пользователя: все выданные ранее JWT становятся недействительными.
 
 **Тело запроса:**
 ```json
@@ -951,7 +959,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "1.1.1"
+      "version": "1.1.2"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }

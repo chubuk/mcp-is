@@ -197,7 +197,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if user.Email == "" {
-		token, err := h.jwtMgr.GenerateToken(user.ID, user.Nickname, user.Role)
+		token, err := h.jwtMgr.GenerateToken(user.ID, user.Nickname, user.Role, user.TokenVersion)
 		if err != nil {
 			slog.Error("generate token", "error", err)
 			writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "internal error"})
@@ -214,7 +214,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if user.RequirePasswordChange {
-		token, err := h.jwtMgr.GenerateToken(user.ID, user.Nickname, user.Role)
+		token, err := h.jwtMgr.GenerateToken(user.ID, user.Nickname, user.Role, user.TokenVersion)
 		if err != nil {
 			slog.Error("generate token", "error", err)
 			writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "internal error"})
@@ -230,7 +230,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.jwtMgr.GenerateToken(user.ID, user.Nickname, user.Role)
+	token, err := h.jwtMgr.GenerateToken(user.ID, user.Nickname, user.Role, user.TokenVersion)
 	if err != nil {
 		slog.Error("generate token", "error", err)
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "internal error"})
@@ -286,7 +286,8 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.userRepo.UpdatePassword(userID, string(hash)); err != nil {
+	ver, err := h.userRepo.UpdatePassword(userID, string(hash))
+	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "failed to update password"})
 		return
 	}
@@ -295,9 +296,21 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "failed to update password"})
 		return
 	}
+	// Незадействованные reset-ссылки умирают вместе со старым паролем.
+	if err := h.userRepo.ClearResetTokens(userID); err != nil {
+		slog.Warn("clear reset tokens on password change", "error", err, "user_id", userID)
+	}
+
+	// Свежий токен с новым ver: текущая сессия не падает, все прочие — отзыв.
+	token, err := h.jwtMgr.GenerateToken(userID, user.Nickname, user.Role, ver)
+	if err != nil {
+		slog.Error("generate token", "error", err)
+		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "internal error"})
+		return
+	}
 
 	slog.Info("password changed", "user_id", userID)
-	writeJSON(w, http.StatusOK, AuthResponse{UserID: userID})
+	writeJSON(w, http.StatusOK, AuthResponse{Token: token, UserID: userID})
 }
 
 func (h *AuthHandler) ForceChangePassword(w http.ResponseWriter, r *http.Request) {
@@ -334,12 +347,13 @@ func (h *AuthHandler) ForceChangePassword(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := h.userRepo.UpdatePassword(userID, string(hash)); err != nil {
+	if err := h.userRepo.UpdateRequirePasswordChange(userID, false); err != nil {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "failed to update password"})
 		return
 	}
 
-	if err := h.userRepo.UpdateRequirePasswordChange(userID, false); err != nil {
+	// Инкремент token_version: прочие сессии этого пользователя отзываются.
+	if _, err := h.userRepo.UpdatePassword(userID, string(hash)); err != nil {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "failed to update password"})
 		return
 	}
@@ -378,7 +392,9 @@ func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("clean expired reset tokens", "error", err)
 	}
 
-	if err := h.userRepo.CreateResetToken(user.ID, token, expiresAt); err != nil {
+	// В БД — только SHA-256 хеш; plaintext уходит в письмо (утечка БД не
+	// раскрывает действующие ссылки сброса).
+	if err := h.userRepo.CreateResetToken(user.ID, auth.HashAPIKey(token), expiresAt); err != nil {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "failed to create reset token"})
 		return
 	}
@@ -422,7 +438,7 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.userRepo.GetByResetToken(req.Token)
+	user, err := h.userRepo.GetByResetToken(auth.HashAPIKey(req.Token))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, AuthResponse{Error: "invalid or expired token"})
 		return
@@ -434,7 +450,8 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.userRepo.UpdatePassword(user.ID, string(hash)); err != nil {
+	// Инкремент token_version внутри UpdatePassword отзывает прежние JWT.
+	if _, err := h.userRepo.UpdatePassword(user.ID, string(hash)); err != nil {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "failed to update password"})
 		return
 	}
@@ -501,7 +518,7 @@ func (h *AuthHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "internal error"})
 		return
 	}
-	if err := h.userRepo.UpdatePassword(user.ID, string(hash)); err != nil {
+	if _, err := h.userRepo.UpdatePassword(user.ID, string(hash)); err != nil {
 		writeJSON(w, http.StatusInternalServerError, AuthResponse{Error: "internal error"})
 		return
 	}

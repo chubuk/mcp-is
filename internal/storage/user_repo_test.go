@@ -3,9 +3,16 @@
 package storage
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"testing"
 )
+
+func sha256Hex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
 
 func TestUserRepo_Create(t *testing.T) {
 	pool := setupTestDB(t)
@@ -266,14 +273,20 @@ func TestUserRepo_UpdatePassword(t *testing.T) {
 
 	user, _ := repo.Create("pwduser", "", "", "", "", "old_hash")
 
-	err := repo.UpdatePassword(user.ID, "new_hash")
+	ver, err := repo.UpdatePassword(user.ID, "new_hash")
 	if err != nil {
 		t.Fatalf("UpdatePassword failed: %v", err)
+	}
+	if ver != 1 {
+		t.Errorf("expected token_version=1 after first change, got %d", ver)
 	}
 
 	found, _ := repo.GetByID(user.ID)
 	if found.PasswordHash != "new_hash" {
 		t.Errorf("expected password_hash 'new_hash', got '%s'", found.PasswordHash)
+	}
+	if found.TokenVersion != 1 {
+		t.Errorf("expected token_version=1, got %d", found.TokenVersion)
 	}
 }
 
@@ -283,12 +296,14 @@ func TestUserRepo_PasswordResetFlow(t *testing.T) {
 
 	user, _ := repo.Create("resetuser", "reset@test.com", "", "", "", "h")
 
-	err := repo.CreateResetToken(user.ID, "token123", "2030-01-01T00:00:00Z")
+	// Репозиторий хранит только хеш: hex(sha256(token)) — конвенция handlers.
+	hash := sha256Hex("token123")
+	err := repo.CreateResetToken(user.ID, hash, "2030-01-01T00:00:00Z")
 	if err != nil {
 		t.Fatalf("CreateResetToken failed: %v", err)
 	}
 
-	found, err := repo.GetByResetToken("token123")
+	found, err := repo.GetByResetToken(hash)
 	if err != nil {
 		t.Fatalf("GetByResetToken failed: %v", err)
 	}
@@ -301,7 +316,7 @@ func TestUserRepo_PasswordResetFlow(t *testing.T) {
 		t.Fatalf("ClearResetTokens failed: %v", err)
 	}
 
-	_, err = repo.GetByResetToken("token123")
+	_, err = repo.GetByResetToken(hash)
 	if err == nil {
 		t.Error("expected error after clearing tokens")
 	}

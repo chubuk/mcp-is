@@ -381,7 +381,7 @@ const Admin = {
                </div>`
             : `<div class="form-group">
                 <label>HTTPS</label>
-                <input type="text" value="${s.https_enabled ? 'Let\'s Encrypt' : 'Self-signed'}" disabled>
+                <input type="text" value="${esc(s.https_enabled ? 'Let\'s Encrypt' : 'Self-signed')}" disabled>
                </div>`;
 
         return `

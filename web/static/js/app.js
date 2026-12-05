@@ -69,6 +69,14 @@ const App = {
     },
 
     init() {
+        // Статические кнопки шапки/баннера (CSP: никаких onclick в index.html).
+        const bind = (id, fn) => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('click', fn);
+        };
+        bind('nav-toggle', () => this.toggleNav());
+        bind('logout-btn', () => this.logout());
+        bind('impersonate-exit', () => this.stopImpersonate());
         window.addEventListener('popstate', () => this.route());
         window.addEventListener('pageshow', (e) => {
             if (!e.persisted) return;
