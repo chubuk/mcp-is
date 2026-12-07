@@ -9,6 +9,14 @@ VERSION_FILE="${INSTALL_DIR}/VERSION"
 # Create config directory
 mkdir -p "${CONF_DIR}"
 
+# Runtime dirs: compose auto-creates missing bind-mount host dirs as root,
+# but the app runs as uid 1001 (appuser) — without chown writes fail (EACCES).
+RUNTIME_DIRS=(data content backups)
+for dir in "${RUNTIME_DIRS[@]}"; do
+    mkdir -p "${INSTALL_DIR}/${dir}"
+    chown -R 1001:1001 "${INSTALL_DIR}/${dir}"
+done
+
 # Copy .env.example if .env doesn't exist
 if [ ! -f "${ENV_FILE}" ]; then
     cp "${INSTALL_DIR}/.env.example" "${ENV_FILE}"

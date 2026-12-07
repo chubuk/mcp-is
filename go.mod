@@ -19,7 +19,7 @@ require (
 )
 
 require (
-	github.com/chubuk/pagetree v0.5.2
+	github.com/chubuk/pagetree v0.5.3
 	github.com/gomarkdown/markdown v0.0.0-20261109103609-13f93121d67a
 )
 
