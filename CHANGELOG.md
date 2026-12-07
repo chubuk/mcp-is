@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.3] — 2026-12-07 — CSP-фикс публичной темы PageTree
+
+### Исправлено
+
+- Зависимость `github.com/chubuk/pagetree` → v0.5.5: переключатель темы
+  публичного сайта вынесен из инлайн-скрипта `layouts/layout-head.html` во
+  внешний `theme-init.js` — CSP (`script-src 'self'`) блокировал его, и тема
+  (светлая/тёмная) не переключалась у посетителей. `ThemeHandler` теперь
+  отдаёт `.js`-ассеты темы. **Для установок с дисковой темой**: обновите
+  `content/theme/layouts/layout-head.html` — замените инлайн-скрипт на
+  `<script src="{{.ThemeAssets}}/js/theme-init.js?v={{.ThemeVersion}}"></script>`.
+
 ## [1.2.2] — 2026-12-07 — CSP-фикс админ-страниц PageTree
 
 ### Исправлено
