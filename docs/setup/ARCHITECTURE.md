@@ -128,7 +128,7 @@ Web UI → HTTP POST /api/shops → Shop Handler → AES encrypt → PostgreSQL
 | JWT | HMAC-SHA256 (срок 24 часа) |
 | Rate limiting | nginx: MCP per-API-ключ 300/мин (burst 60, замедление до 200, 429), щит 100/с на IP; login/API — in-memory sliding window |
 | CORS | Разрешённые origins |
-| CSP | `default-src 'self'; object-src 'none'; frame-src 'self'` — блокирует `<object>`/кросс-доменные `<iframe>` (XSS-вектор), но разрешает same-origin превью темы в редакторе дизайна; `X-Frame-Options: SAMEORIGIN` защищает от clickjacking |
+| CSP | `default-src 'self'; script-src 'self' 'sha256-…' (иконки vditor); script-src-attr 'unsafe-inline'; object-src 'none'; frame-src 'self'` — инлайн-`<script>` запрещён (исключение по хешу: SVG-иконки, которые вендорский vditor вставляет в рантайме; хеш = sha256 `assets/vditor/dist/js/icons/ant.js` в модуле pagetree, пересчёт при обновлении вендора), блокирует `<object>`/кросс-доменные `<iframe>` (XSS-вектор), разрешает same-origin превью темы в редакторе дизайна; `X-Frame-Options: SAMEORIGIN` защищает от clickjacking |
 | DNS rebinding | Автоматическая защита (mcp-go) |
 | HTTPS | Let's Encrypt или self-signed |
 | Таймауты | nginx 60с (header/body/send, стандартные); app: header 15с, чтение/ответ 5мин (20-МБ загрузка картинки + стрим в InSales > 30с); InSales-клиент 5мин |
@@ -157,7 +157,7 @@ Tool filtering (tools/list возвращает только read-команды
 
 ```bash
 # Установка
-sudo dpkg -i mcp-is_1.2.3_amd64.deb
+sudo dpkg -i mcp-is_1.2.4_amd64.deb
 sudo nano /etc/mcp-is/.env
 sudo systemctl start mcp-is
 ```

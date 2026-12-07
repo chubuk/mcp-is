@@ -1,15 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.4] — 2026-12-07 — CSP-хеш иконок vditor
 
 ### Исправлено
 
 - CSP: в `script-src` добавлен хеш inline-скрипта с SVG-иконками, который
   вендорский vditor вставляет в рантайме на `/content/admin/` (текст =
   pagetree `assets/vditor/dist/js/icons/ant.js`) — раньше он блокировался,
-  в консоли была CSP-ошибка. При обновлении вендора хеш пересчитать
-  (инструкция в комментарии `web/nginx/snippets/security-headers.conf`).
-  Изменение только конфига nginx — в deb-пакет попадёт со следующим релизом.
+  в консоли админки была CSP-ошибка (иконки редактора не отрисовывались).
+  Хеш сверён с sha256 файла и хешем из консоли Firefox. При обновлении
+  вендора пересчитать (инструкция в комментарии
+  `web/nginx/snippets/security-headers.conf`).
+- Доки: `docs/setup/ARCHITECTURE.md` — описание CSP приведено к текущему
+  виду (script-src с хешем vditor, script-src-attr).
 
 ## [1.2.3] — 2026-12-07 — CSP-фикс публичной темы PageTree
 
