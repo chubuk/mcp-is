@@ -288,24 +288,34 @@ func (s *BillingService) markTrialUsed(ctx context.Context, shopID, insalesID st
 
 // ResetTrial (admin): чистит наш флаг и DELETE только pending/trial-charge.
 // Оплаченный charge не трогается — оплаченные дни защищены инвариантом плана.
+// Состояние подписки неизвестно (ошибка чтения charge, магазин не найден или
+// установка не привязана) — fail-closed: отказ без мутации, иначе guard
+// «магазин не оплачен» молча превращается в «разрешено» и флаги стираются
+// при живом paid-charge. Отсутствующий/pending/blocked charge — intended сброс
+// (повторный триал на неоплаченном магазине).
 func (s *BillingService) ResetTrial(ctx context.Context, insalesID string) error {
 	inst, err := s.installs.GetByInsalesID(insalesID)
 	if err != nil {
 		return fmt.Errorf("установка не найдена: %w", err)
 	}
-	if inst.ShopID != "" {
-		shop, err := s.shops.GetByID(inst.ShopID)
-		if err == nil {
-			charge, ferr := s.fetchCharge(ctx, shop, inst)
-			if ferr == nil && ClassifyCharge(charge, time.Now()) == chargeLive && str(charge["paid_till"]) != "" {
-				return fmt.Errorf("магазин оплачен: сброс триала недоступен до окончания оплаченного периода")
-			}
-			if ferr == nil && charge != nil {
-				_ = s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
-					return c.DeleteRecurringApplicationCharge(ctx, "")
-				})
-			}
-		}
+	if inst.ShopID == "" {
+		return fmt.Errorf("установка не привязана к магазину: подписку InSales проверить нельзя")
+	}
+	shop, err := s.shops.GetByID(inst.ShopID)
+	if err != nil {
+		return fmt.Errorf("магазин не найден: %w", err)
+	}
+	charge, ferr := s.fetchCharge(ctx, shop, inst)
+	if ferr != nil {
+		return fmt.Errorf("не удалось прочитать подписку InSales: %w", ferr)
+	}
+	if ClassifyCharge(charge, time.Now()) == chargeLive && str(charge["paid_till"]) != "" {
+		return fmt.Errorf("магазин оплачен: сброс триала недоступен до окончания оплаченного периода")
+	}
+	if charge != nil {
+		_ = s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
+			return c.DeleteRecurringApplicationCharge(ctx, "")
+		})
 	}
 	return s.shops.TrialReset(ctx, insalesID)
 }

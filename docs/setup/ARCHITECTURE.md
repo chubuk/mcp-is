@@ -157,7 +157,7 @@ Tool filtering (tools/list возвращает только read-команды
 
 ```bash
 # Установка
-sudo dpkg -i mcp-is_1.2.4_amd64.deb
+sudo dpkg -i mcp-is_1.2.5_amd64.deb
 sudo nano /etc/mcp-is/.env
 sudo systemctl start mcp-is
 ```
