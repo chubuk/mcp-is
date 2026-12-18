@@ -333,6 +333,31 @@ name, цена ₽/мес, месячный лимит вызовов инстр
 >   относится к ПОДТВЕРЖДЁННОМУ charge. Отказ-ветка (`paid_till` в будущем)
 >   вживую требует подтверждения charge (реальное платёжное обязательство) —
 >   покрыта integration-тестами (9 кейсов ResetTrial/EnsureTrial).
+>   **Отказ-ветка верифицирована LIVE 2026-12-18 (v1.2.6):** `PATCH
+>   add_free_days {days_count:30}` сдвинул `paid_till` до 2027-01-17 и сам
+>   снял `blocked` → ResetTrial → **400** «магазин в активном
+>   платном/триальном периоде…», флаги целы; charge удалён, денег нет.
+>
+> **Эмпирика InSales recurring-charge (форензика 2026-12-18):**
+> 1. `paid_till` ставится InSales **на CREATE** (= `trial_expired_at`),
+>    подтверждение не требуется (офиц. пример это подтверждает).
+> 2. InSales **игнорирует `trial_expired_at` при POST recurring** — и RFC3339,
+>    и bare date подменяются старым значением (2026-12-10): наш триал «+7д»
+>    из `EnsureTrial` НЕ применяется — **баг, follow-up фикс v1.2.7** (у
+>    магазинов триал идёт по дефолту InSales, не +7д).
+> 3. POST на занятый singleton = **обновление существующего charge**
+>    (`created_at` сохраняется, `monthly` меняется), не ошибка — поэтому
+>    молчаливый `_ = DELETE` + POST в EnsureTrial/SwitchPlan не падал и лог
+>    «trial charge created» не означал новый charge (провалившаяся
+>    форензика 2026-12-18: singleton нёс charge от 03.12).
+> 4. `DELETE` blocked/updated charge — работает (200 ok), но ранее падал
+>    транзиентно молча → ошибки DELETE нельзя глушить без ретрая/лога.
+> 5. `PATCH add_free_days {days_count}` сдвигает **и `paid_till`, и
+>    `trial_expired_at`**, снимает `blocked` (подписка снова активна);
+>    в коде mcp-is не вызывается (инвариант) — использован только для
+>    live-теста на тестовом магазине.
+> 6. `blocked=true` в ClassifyCharge приоритетнее `paid_till`; InSales сам
+>    снимает blocked при сдвиге paid_till в будущее.
 >
 > **Proration-модель (уточнение терминологии):** статусы `deferred`/`immediate`
 > синтезирует наш API (план и charge-URL в ответе), InSales возвращает
