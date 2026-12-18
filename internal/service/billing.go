@@ -135,6 +135,23 @@ func paidTillActive(m map[string]any, now time.Time) bool {
 	return ok && now.Before(t)
 }
 
+// trialDivergence — расхождение запрошенного триала с фактическим (InSales
+// переопределяет trial_expired_at для магазинов с историей: состояние
+// переживает DELETE). Пустая строка = расхождения нет.
+func trialDivergence(requested time.Time, charge map[string]any) string {
+	if charge == nil {
+		return "no-body"
+	}
+	actual, ok := core.ParseInSalesDeadline(str(charge["trial_expired_at"]))
+	if !ok {
+		return "no-date"
+	}
+	if d := actual.Sub(requested); d > 24*time.Hour || d < -24*time.Hour {
+		return "override"
+	}
+	return ""
+}
+
 // ChargeMonthly извлекает сумму charge (JSON number или строка).
 func ChargeMonthly(m map[string]any) int {
 	if m == nil {
@@ -183,9 +200,11 @@ func (s *BillingService) SwitchPlan(ctx context.Context, shopID, planID string) 
 		return plan, charge, true, err
 	case chargePending, chargeBlocked:
 		// pending/blocked: DELETE+POST (терять нечего). DELETE может падать — не критично.
-		_ = s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
+		if derr := s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
 			return c.DeleteRecurringApplicationCharge(ctx, "")
-		})
+		}); derr != nil {
+			slog.Warn("charge delete failed", "error", derr, "insales_id", inst.InsalesID, "ctx", "switchplan")
+		}
 		charge, err = s.createCharge(ctx, shop, inst, plan, false, now)
 		return plan, charge, true, err
 	default: // chargeLive — только PUT, никогда не DELETE
@@ -262,15 +281,29 @@ func (s *BillingService) EnsureTrial(ctx context.Context, shopID string, now tim
 	}
 	// Pending/none/blocked: пересоздаём с триалом.
 	if charge != nil {
-		_ = s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
+		if derr := s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
 			return c.DeleteRecurringApplicationCharge(ctx, "")
-		})
+		}); derr != nil {
+			slog.Warn("charge delete failed", "error", derr, "insales_id", inst.InsalesID, "ctx", "ensuretrial")
+		}
 	}
 	until := now.AddDate(0, 0, 7)
 	if _, err := s.createCharge(ctx, shop, inst, plan, true, now); err != nil {
 		return nil, err
 	}
-	slog.Info("trial charge created", "insales_id", inst.InsalesID, "until", until)
+	// InSales может не применить наш trial_expired_at (пер-магазинное состояние
+	// переживает DELETE) — логируем фактические даты returned charge.
+	charge, ferr := s.fetchCharge(ctx, shop, inst)
+	slog.Info("trial charge created", "insales_id", inst.InsalesID, "until", until,
+		"charge_monthly", ChargeMonthly(charge), "charge_paid_till", str(charge["paid_till"]),
+		"charge_trial_expired_at", str(charge["trial_expired_at"]))
+	if reason := trialDivergence(until, charge); reason != "" {
+		slog.Warn("trial override by InSales", "insales_id", inst.InsalesID, "reason", reason,
+			"requested", until.Format(time.RFC3339), "actual", str(charge["trial_expired_at"]))
+	}
+	if ferr != nil {
+		slog.Warn("trial charge re-fetch failed", "error", ferr, "insales_id", inst.InsalesID)
+	}
 	if err := s.markTrialUsed(ctx, shop.ID, inst.InsalesID, &until); err != nil {
 		return nil, err
 	}
@@ -323,9 +356,11 @@ func (s *BillingService) ResetTrial(ctx context.Context, insalesID string) error
 		return fmt.Errorf("магазин в активном платном/триальном периоде: сброс триала недоступен до его окончания")
 	}
 	if charge != nil {
-		_ = s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
+		if derr := s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {
 			return c.DeleteRecurringApplicationCharge(ctx, "")
-		})
+		}); derr != nil {
+			slog.Warn("charge delete failed", "error", derr, "insales_id", insalesID, "ctx", "resettrial")
+		}
 	}
 	return s.shops.TrialReset(ctx, insalesID)
 }

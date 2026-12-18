@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.2.7] — 2026-12-18 — наблюдаемость триального периода (live-форензика InSales)
+
+### Изменено
+
+- Биллинг: ошибки `DELETE` recurring-charge больше не глушатся — логируются
+  (`charge delete failed` в SwitchPlan/EnsureTrial/ResetTrial). Форензика 18.12
+  показала: InSales хранит биллинг-состояние per app+shop поверх DELETE
+  (GET после DELETE возвращает пусто, но POST реактивирует charge со старыми
+  датами), и молчаливый фейл DELETE оставлял старый charge незамеченным.
+- `EnsureTrial`: лог «trial charge created» теперь содержит **фактические** даты
+  returned-charge (monthly/paid_till/trial_expired_at), а не только наш запрос —
+  InSales может переопределить `trial_expired_at` для магазинов с историей.
+- Новый WARN `trial override by InSales` при расхождении запрошенного и
+  фактического триала >24ч (incl. отсутствующая дата / пустое тело) —
+  `trialDivergence` с unit-покрытием (7 кейсов).
+
+### Эмпирика (доки)
+
+- `docs/setup/INSALES-APP.md`: paid_till ставится InSales **на CREATE**;
+  `trial_expired_at` при POST recurring **игнорируется** (и RFC3339, и bare date)
+  для магазинов с историей — наш «+7д» не применяется (follow-up: fresh-shop
+  проверка / тикет InSales); POST на занятый singleton = обновление
+  существующего; `add_free_days` двигает paid_till и снимает blocked;
+  refusal-ветка ResetTrial верифицирована live (400 при paid_till в будущем).
+
 ## [1.2.6] — 2026-12-18 — семантика «магазин оплачен» в ResetTrial/EnsureTrial
 
 ### Исправлено
