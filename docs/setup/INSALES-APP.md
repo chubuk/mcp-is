@@ -326,6 +326,13 @@ name, цена ₽/мес, месячный лимит вызовов инстр
 >   charge игнорируется (как и в SwitchPlan для pending/blocked) — в окне,
 >   пока InSales ещё держит charge при непринимаемом DELETE, флаги сброшены,
 >   а повторный charge появится при следующем EnsureTrial/SwitchPlan.
+>   **Наблюдение v1.2.6 live (2026-12-18):** триал-charge, созданный
+>   EnsureTrial, ДО подтверждения на confirmation_url имеет пустой
+>   `paid_till` → ResetTrial даёт 200 (DELETE + сброс — intended для «живого
+>   триала без paid_till»). Факт 2026-12-03 (`paid_till` на триал-charge)
+>   относится к ПОДТВЕРЖДЁННОМУ charge. Отказ-ветка (`paid_till` в будущем)
+>   вживую требует подтверждения charge (реальное платёжное обязательство) —
+>   покрыта integration-тестами (9 кейсов ResetTrial/EnsureTrial).
 >
 > **Proration-модель (уточнение терминологии):** статусы `deferred`/`immediate`
 > синтезирует наш API (план и charge-URL в ответе), InSales возвращает
