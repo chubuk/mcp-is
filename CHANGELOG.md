@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.2.6] — 2026-12-18 — семантика «магазин оплачен» в ResetTrial/EnsureTrial
+
+### Исправлено
+
+- Биллинг: «оплачен» теперь определяется как **`paid_till` в будущем**, а не
+  «paid_till непуст» — истёкший paid-charge периодом больше не считается.
+  `ResetTrial`: истёкший charge → DELETE + сброс триала (раньше — ложный отказ
+  «магазин оплачен»); `EnsureTrial`: истёкший charge → DELETE + новый
+  триал-charge (раньше — mark-used без выдачи триала). Guard составной
+  (`ClassifyCharge == chargeLive && paidTillActive`) — blocked/pending/
+  живой триал байт-в-байт прежнее поведение; `ClassifyCharge` не менялся
+  (SwitchPlan требует chargeLive для истёкшего — PUT-семантика singleton).
+- Текст отказа уточнён: «магазин в активном платном/триальном периоде…»
+  (для триал-charge с `paid_till` «оплачен» был неточен).
+- Тесты: integration-покрытие 9 кейсов — добавлены истёкший paid-charge в
+  ResetTrial (DELETE + сброс) и EnsureTrial (DELETE + POST нового триала,
+  живой paid → mark-used без обращений к InSales).
+
+### Доки
+
+- `docs/setup/INSALES-APP.md`: staging-протокол — семантика отказа (paid_till
+  в будущем), правило истёкшего charge в ResetTrial/EnsureTrial, примечание
+  про игнорирование ошибки DELETE (окно «флаги сброшены, InSales ещё держит
+  charge»).
+
 ## [1.2.5] — 2026-12-18 — fail-closed ResetTrial
 
 ### Исправлено

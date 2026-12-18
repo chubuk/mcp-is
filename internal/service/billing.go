@@ -128,6 +128,13 @@ func str(v any) string {
 	return s
 }
 
+// paidTillActive — подписка оплачена ПРЯМО СЕЙЧАС (paid_till в будущем).
+// В отличие от «paid_till непуст» не считает оплаченным истёкший charge.
+func paidTillActive(m map[string]any, now time.Time) bool {
+	t, ok := core.ParseInSalesDeadline(str(m["paid_till"]))
+	return ok && now.Before(t)
+}
+
 // ChargeMonthly извлекает сумму charge (JSON number или строка).
 func ChargeMonthly(m map[string]any) int {
 	if m == nil {
@@ -245,8 +252,9 @@ func (s *BillingService) EnsureTrial(ctx context.Context, shopID string, now tim
 	if err != nil {
 		return nil, err
 	}
-	// Уже есть живой paid charge (тắngт раньше) — фиксируем только флаг.
-	if ClassifyCharge(charge, now) == chargeLive && str(charge["paid_till"]) != "" {
+	// Уже есть живой paid charge (paid_till в будущем) — фиксируем только флаг.
+	// Истёкший charge периодом не является: DELETE + новый триал (ветка ниже).
+	if ClassifyCharge(charge, now) == chargeLive && paidTillActive(charge, now) {
 		if err := s.markTrialUsed(ctx, shop.ID, inst.InsalesID, shop.TrialUntil); err != nil {
 			return nil, err
 		}
@@ -287,12 +295,14 @@ func (s *BillingService) markTrialUsed(ctx context.Context, shopID, insalesID st
 }
 
 // ResetTrial (admin): чистит наш флаг и DELETE только pending/trial-charge.
-// Оплаченный charge не трогается — оплаченные дни защищены инвариантом плана.
-// Состояние подписки неизвестно (ошибка чтения charge, магазин не найден или
-// установка не привязана) — fail-closed: отказ без мутации, иначе guard
-// «магазин не оплачен» молча превращается в «разрешено» и флаги стираются
-// при живом paid-charge. Отсутствующий/pending/blocked charge — intended сброс
-// (повторный триал на неоплаченном магазине).
+// Активный платный/триальный период (paid_till в будущем) не трогается —
+// оплаченные дни защищены инвариантом плана; истёкший paid_till периодом
+// не является (DELETE + сброс). Состояние подписки неизвестно (ошибка чтения
+// charge, магазин не найден или установка не привязана) — fail-closed: отказ
+// без мутации, иначе guard «магазин не оплачен» молча превращается в
+// «разрешено» и флаги стираются при живом paid-charge. Отсутствующий/
+// pending/blocked charge — intended сброс (повторный триал на неоплаченном
+// магазине).
 func (s *BillingService) ResetTrial(ctx context.Context, insalesID string) error {
 	inst, err := s.installs.GetByInsalesID(insalesID)
 	if err != nil {
@@ -309,8 +319,8 @@ func (s *BillingService) ResetTrial(ctx context.Context, insalesID string) error
 	if ferr != nil {
 		return fmt.Errorf("не удалось прочитать подписку InSales: %w", ferr)
 	}
-	if ClassifyCharge(charge, time.Now()) == chargeLive && str(charge["paid_till"]) != "" {
-		return fmt.Errorf("магазин оплачен: сброс триала недоступен до окончания оплаченного периода")
+	if ClassifyCharge(charge, time.Now()) == chargeLive && paidTillActive(charge, time.Now()) {
+		return fmt.Errorf("магазин в активном платном/триальном периоде: сброс триала недоступен до его окончания")
 	}
 	if charge != nil {
 		_ = s.withClient(ctx, shop, inst, func(c *insales.InSalesClient) error {

@@ -218,14 +218,130 @@ func TestResetTrialFailClosed(t *testing.T) {
 			clientCalls++
 			return nil
 		}
-		if err := svc.ResetTrial(ctx, id); err == nil || !strings.Contains(err.Error(), "магазин оплачен") {
-			t.Fatalf("ResetTrial live-paid = %v, want отказ «магазин оплачен»", err)
+		if err := svc.ResetTrial(ctx, id); err == nil || !strings.Contains(err.Error(), "активном платном/триальном периоде") {
+			t.Fatalf("ResetTrial live-paid = %v, want отказ «активном платном/триальном периоде»", err)
 		}
 		if clientCalls != 0 {
 			t.Fatalf("live-paid must not DELETE, clientCalls=%d", clientCalls)
 		}
 		if sf, inf := flags(t, id); !sf || !inf {
 			t.Fatalf("flags after live-paid: shops=%v installs=%v, want true/true", sf, inf)
+		}
+	})
+
+	t.Run("истёкший paid-charge — DELETE + сброс", func(t *testing.T) {
+		id := "699107"
+		linked(t, id)
+		clientCalls := 0
+		svc.fetchCharge = func(context.Context, *storage.Shop, *storage.AppInstall) (map[string]any, error) {
+			// paid_till был, но истёк — период закончился, магазин не оплачен.
+			return map[string]any{"paid_till": time.Now().AddDate(0, 0, -10).Format(time.RFC3339)}, nil
+		}
+		svc.withClient = func(context.Context, *storage.Shop, *storage.AppInstall, func(*insales.InSalesClient) error) error {
+			clientCalls++
+			return nil
+		}
+		if err := svc.ResetTrial(ctx, id); err != nil {
+			t.Fatalf("ResetTrial expired-paid: %v", err)
+		}
+		if clientCalls != 1 {
+			t.Fatalf("expired-paid must DELETE once, clientCalls=%d", clientCalls)
+		}
+		if sf, inf := flags(t, id); sf || inf {
+			t.Fatalf("flags after expired-paid: shops=%v installs=%v, want false/false", sf, inf)
+		}
+	})
+}
+
+// TestEnsureTrialExpiredPaid — EnsureTrial с истёкшим paid-charge: DELETE +
+// новый триал-charge; с живым paid-charge — mark-used без обращений к InSales.
+func TestEnsureTrialExpiredPaid(t *testing.T) {
+	pool := setupCompedTestDB(t)
+	ctx := context.Background()
+
+	users := storage.NewUserRepository(pool)
+	shops := storage.NewShopRepository(pool)
+	plans := storage.NewPlanRepository(pool)
+	installs := storage.NewAppInstallRepository(pool)
+	if err := plans.SeedDefaults(ctx, 0); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	aes, err := auth.NewAESCipher("12345678901234567890123456789012")
+	if err != nil {
+		t.Fatalf("aes: %v", err)
+	}
+	svc := NewBillingService(plans, shops, installs, storage.NewUsageRepository(pool), users, aes, "app-key")
+
+	linked := func(t *testing.T, insalesID string) string {
+		t.Helper()
+		owner, err := users.Create("ensure-"+insalesID, "", "", "", "", "x")
+		if err != nil {
+			t.Fatalf("create user: %v", err)
+		}
+		s, err := shops.Create(owner.ID, "Ensure Shop "+insalesID, insalesID+".myinsales.ru", "k", "enc", false, false, false, false)
+		if err != nil {
+			t.Fatalf("create shop: %v", err)
+		}
+		if _, err := installs.UpsertInstall(insalesID, s.ShopURL, "enc"); err != nil {
+			t.Fatalf("upsert install: %v", err)
+		}
+		if err := installs.LinkShop(insalesID, owner.ID, s.ID); err != nil {
+			t.Fatalf("link shop: %v", err)
+		}
+		return s.ID
+	}
+
+	t.Run("истёкший paid-charge — DELETE + новый триал", func(t *testing.T) {
+		id := "699201"
+		shopID := linked(t, id)
+		clientCalls := 0
+		svc.fetchCharge = func(context.Context, *storage.Shop, *storage.AppInstall) (map[string]any, error) {
+			return map[string]any{"paid_till": time.Now().AddDate(0, 0, -10).Format(time.RFC3339)}, nil
+		}
+		svc.withClient = func(context.Context, *storage.Shop, *storage.AppInstall, func(*insales.InSalesClient) error) error {
+			clientCalls++ // DELETE истёкшего + POST нового триал-charge
+			return nil
+		}
+		until, err := svc.EnsureTrial(ctx, shopID, time.Now())
+		if err != nil || until == nil {
+			t.Fatalf("EnsureTrial expired-paid = (%v, %v), want until+nil-err", until, err)
+		}
+		if clientCalls != 2 {
+			t.Fatalf("expired-paid must DELETE+POST, clientCalls=%d", clientCalls)
+		}
+		if d := time.Until(*until); d < 6*24*time.Hour || d > 8*24*time.Hour {
+			t.Fatalf("trial_until = %v (~%v), want ~+7д", until, d)
+		}
+		var flag bool
+		if err := pool.QueryRow(ctx, `SELECT trial_used FROM shops WHERE id=$1`, shopID).Scan(&flag); err != nil || !flag {
+			t.Fatalf("trial_used after ensure: flag=%v err=%v, want true", flag, err)
+		}
+	})
+
+	t.Run("живой paid-charge — mark-used без пересоздания", func(t *testing.T) {
+		id := "699202"
+		shopID := linked(t, id)
+		clientCalls := 0
+		svc.fetchCharge = func(context.Context, *storage.Shop, *storage.AppInstall) (map[string]any, error) {
+			return map[string]any{"paid_till": time.Now().AddDate(0, 1, 0).Format(time.RFC3339)}, nil
+		}
+		svc.withClient = func(context.Context, *storage.Shop, *storage.AppInstall, func(*insales.InSalesClient) error) error {
+			clientCalls++
+			return nil
+		}
+		until, err := svc.EnsureTrial(ctx, shopID, time.Now())
+		if err != nil {
+			t.Fatalf("EnsureTrial live-paid: %v", err)
+		}
+		if clientCalls != 0 {
+			t.Fatalf("live-paid must not touch InSales, clientCalls=%d", clientCalls)
+		}
+		if until != nil {
+			t.Fatalf("live-paid until = %v, want nil (флаг без нового триала)", until)
+		}
+		var flag bool
+		if err := pool.QueryRow(ctx, `SELECT trial_used FROM shops WHERE id=$1`, shopID).Scan(&flag); err != nil || !flag {
+			t.Fatalf("trial_used after ensure: flag=%v err=%v, want true", flag, err)
 		}
 	})
 }
