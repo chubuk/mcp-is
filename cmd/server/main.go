@@ -300,6 +300,9 @@ func main() {
 		mux.Handle("GET /news/", ptEngine.NewsHandler())
 		mux.Handle("GET /media/", ptEngine.MediaHandler())
 		mux.Handle("GET /api/content/menu", ptEngine.MenuHandler())
+		mux.Handle("GET /sitemap.xml", ptEngine.SitemapHandler())
+		mux.Handle("GET /robots.txt", ptEngine.RobotsHandler())
+		mux.Handle("GET /llms.txt", ptEngine.LlmsHandler())
 		// Admin — JWT + role; StripPrefix обязателен: inner mux регистрирует «голые» /list, /page
 		mux.Handle("/api/admin/content/", jwtMW(adminMW(http.StripPrefix("/api/admin/content", ptEngine.ContentAPI()))))
 		mux.Handle("/api/admin/content/keys/", jwtMW(adminMW(http.StripPrefix("/api/admin/content/keys", ptEngine.KeysAPI()))))
