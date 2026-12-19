@@ -8,7 +8,7 @@ MCP-сервер (Model Context Protocol) для интеграции AI-аге�
 
 Сервер предоставляет AI-агентам (Claude Desktop, Cursor и другим MCP-клиентам) набор инструментов для управления магазином InSales через REST API. Поддерживает чтение и запись данных с настраиваемым режимом доступа.
 
-Помимо MCP-сервера InSales, в сервер встроен контент-движок сайта **PageTree** (`github.com/chubuk/pagetree v0.5.10`): страницы и новости (`*.md` + sidecar `*.json`), медиа, меню, тема, SEO-файлы (`robots.txt`, `llms.txt`, `sitemap.xml`) и агентский доступ к ним — REST `/api/agent/v1/` и MCP `/api/agent/mcp` (18 инструментов, Bearer `ptk_*`). Карта документации — `docs/mcp-is.md`.
+Помимо MCP-сервера InSales, в сервер встроен контент-движок сайта **PageTree** (`github.com/chubuk/pagetree v0.5.11`): страницы и новости (`*.md` + sidecar `*.json`), медиа, меню, тема, SEO-файлы (`robots.txt`, `llms.txt`, `sitemap.xml`) и агентский доступ к ним — REST `/api/agent/v1/` и MCP `/api/agent/mcp` (18 инструментов, Bearer `ptk_*`). Карта документации — `docs/mcp-is.md`.
 
 ## Архитектура
 

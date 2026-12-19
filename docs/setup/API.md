@@ -919,7 +919,7 @@ monthly_limit/переполоса, `allowed_tools`, ПДн-замок и лим
 
 ## Контент-движок PageTree (Admin/Agent API и MCP)
 
-Встроенный модуль `github.com/chubuk/pagetree v0.5.10` (подробные контракты — в его `docs/api-pagetree.md` и `docs/mcp-pagetree.md`, ссылки на сайте: `/pages/docs/api-pagetree`, `/pages/docs/mcp-pagetree`). Публичные `.md`-адреса страниц/новостей отдают сырой markdown (`text/markdown; charset=utf-8`, draft → 404) — цель `<link rel="alternate" type="text/markdown">`; главная — `/pages/index.md`.
+Встроенный модуль `github.com/chubuk/pagetree v0.5.11` (подробные контракты — в его `docs/api-pagetree.md` и `docs/mcp-pagetree.md`, ссылки на сайте: `/pages/docs/api-pagetree`, `/pages/docs/mcp-pagetree`). Публичные `.md`-адреса страниц/новостей отдают сырой markdown (`text/markdown; charset=utf-8`, draft → 404) — цель `<link rel="alternate" type="text/markdown">`; главная — `/pages/index.md`.
 
 ### Admin API (JWT)
 
@@ -1001,7 +1001,7 @@ Authorization: Bearer <AI_KEY>
     "capabilities": {"tools": {"listChanged": true}},
     "serverInfo": {
       "name": "mcp-is",
-      "version": "1.2.9"
+      "version": "1.2.10"
     },
     "instructions": "Discovery: default tools/list is a core surface; use search_insales_tools → call_insales_tool for the full catalog. MCP_TOOLS_MODE=all lists everything."
   }

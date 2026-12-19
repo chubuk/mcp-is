@@ -8,6 +8,8 @@ github.com/chubuk/pagetree v0.5.9 h1:wRq5ZAQJAmICCNK0b2CwroXQPjZVWoUmKFEJp1e9qBA
 github.com/chubuk/pagetree v0.5.9/go.mod h1:pN7LAk4dTIO9aUByP1ckckI6cjPrThffeiZnwwg0Wbc=
 github.com/chubuk/pagetree v0.5.10 h1:Awlwn/LXgCM5t/RzejiaJm5W4z1rurQdwceXYW607cQ=
 github.com/chubuk/pagetree v0.5.10/go.mod h1:pN7LAk4dTIO9aUByP1ckckI6cjPrThffeiZnwwg0Wbc=
+github.com/chubuk/pagetree v0.5.11 h1:k0w2n4bir8v5v+HSe0Bw5X0NOHXUK/BVIBmf++/LTFY=
+github.com/chubuk/pagetree v0.5.11/go.mod h1:pN7LAk4dTIO9aUByP1ckckI6cjPrThffeiZnwwg0Wbc=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

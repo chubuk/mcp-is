@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.10] — 2026-12-19 — og:site_name на страницах (pagetree v0.5.11)
+
+### Добавлено
+
+- Open Graph: `<meta property="og:site_name">` на всех публичных страницах —
+  из `pagetree.Config.SiteName` («MCP IS»; fallback — хост `SiteURL`).
+  Раньше тема выводила `og:*` без имени сайта.
+
+### Изменено
+
+- Зависимость: `github.com/chubuk/pagetree` v0.5.10 → **v0.5.11**
+  (MCP-сервер модуля отдаёт `serverInfo.version = 0.5.11`).
+
 ## [1.2.9] — 2026-12-19 — публичный markdown по alternate-ссылкам (pagetree v0.5.10)
 
 ### Исправлено
