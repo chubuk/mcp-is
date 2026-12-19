@@ -105,7 +105,7 @@ func fieldValuesDescription(group settingsGroupJSON, destinies []int) string {
 		parts = append(parts, fmt.Sprintf("%s (%s)", it.Handle, title))
 	}
 	if len(parts) == 0 {
-		return base + " Поля этого магазина не найдены — создайте их в админке InSales и нажмите «Проверить соединение»."
+		return base + " Поля этого магазина не найдены — создайте их в личном кабинете InSales и нажмите «Проверить соединение»."
 	}
 	return base + " Поля магазина: " + strings.Join(parts, ", ") + "."
 }

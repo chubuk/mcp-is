@@ -141,7 +141,7 @@ func cleanError(err error) error {
 
 func toolError(err error) *mcp.CallToolResult {
 	if errors.Is(err, core.ErrBillingExpired) || errors.Is(err, core.ErrBillingUnpaid) {
-		return mcp.NewToolResultError("Подписка магазина на приложение не оплачена или период закончился. Данные недоступны до оплаты — продлите приложение в админке InSales.")
+		return mcp.NewToolResultError("Подписка магазина на приложение не оплачена или период закончился. Данные недоступны до оплаты — продлите приложение в личном кабинете InSales.")
 	}
 	if errors.Is(err, core.ErrUsageExceeded) {
 		return usageExceededResult(0, 0)
