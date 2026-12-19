@@ -51,7 +51,7 @@ SMTP_PASS=<пароль приложений>
 SMTP_FROM=Сервис <support@ваш-домен>
 ```
 
-Админка: **Почта** → TLS **SSL**, порт **465** (или STARTTLS / 587).
+Панель управления: **Почта** → TLS **SSL**, порт **465** (или STARTTLS / 587).
 
 **`535 Application password is REQUIRED`** — вставлен основной пароль ящика. Создайте пароль приложений.
 
@@ -79,10 +79,10 @@ v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@mcp-is.ru
 
 ```bash
 ./scripts/check-email-dns.sh mcp-is.ru
-./scripts/test-smtp.sh you@example.com   # нужен SMTP_* в .env или в админке
+./scripts/test-smtp.sh you@example.com   # нужен SMTP_* в .env или в панели управления
 ```
 
-В админке: **Почта** (`/admin/email`) — карточка «DNS-записи домена» с этими же подсказками.
+В панели управления: **Почта** (`/admin/email`) — карточка «DNS-записи домена» с этими же подсказками.
 
 ---
 

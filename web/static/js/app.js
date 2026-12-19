@@ -64,7 +64,7 @@ const App = {
             ? `<a class="btn btn--primary btn--sm" href="${safePayUrl}" target="_blank" rel="noopener">Оплатить / Продлить</a>`
             : '';
         return `<div class="alert alert--error" style="margin:12px 0">
-            <strong>${text}</strong> Данные магазина ${esc(unpaid.name || unpaid.shop_url)} недоступны для ИИ до оплаты — продлите приложение в админке InSales. ${btn}
+            <strong>${text}</strong> Данные магазина ${esc(unpaid.name || unpaid.shop_url)} недоступны для ИИ до оплаты — продлите приложение в личном кабинете InSales. ${btn}
         </div>`;
     },
 

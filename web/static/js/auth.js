@@ -88,7 +88,7 @@ const Auth = {
             const entry = Auth.insalesEntryURL();
             const shop = localStorage.getItem('insales_shop') || '';
             const admin = /^[a-z0-9.-]+(:\d+)?$/i.test(shop)
-                ? `<p class="link"><a href="https://${esc(shop)}/admin2/applications" target="_blank" rel="noopener">📋 Список приложений в админке InSales</a></p>`
+                ? `<p class="link"><a href="https://${esc(shop)}/admin2/applications" target="_blank" rel="noopener">📋 Список приложений в личном кабинете InSales</a></p>`
                 : '';
             const retry = entry
                 ? `<button class="btn btn--primary" id="expired-retry" style="width:100%">🔁 Войти через InSales</button>`
@@ -387,7 +387,7 @@ const Auth = {
             return;
         }
         if (params.get('billing') === 'pending') {
-            body.innerHTML = '<div class="alert alert--error"><strong>Текущий период не оплачен.</strong> Данные недоступны для ИИ до оплаты — продлите приложение в админке InSales.</div><p class="link"><a href="/dashboard">Перейти в панель</a></p>';
+            body.innerHTML = '<div class="alert alert--error"><strong>Текущий период не оплачен.</strong> Данные недоступны для ИИ до оплаты — продлите приложение в личном кабинете InSales.</div><p class="link"><a href="/dashboard">Перейти в панель</a></p>';
             return;
         }
         // Повторный монтаж (bfcache/re-render) при живой сессии — не сжигать код заново.

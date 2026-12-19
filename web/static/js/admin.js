@@ -190,7 +190,7 @@ const Admin = {
                     : `<button class="btn btn--ghost btn--sm" onclick="Admin.toggleBillingExempt('${esc(u.id)}', true)">🟢 Отменить оплату</button>`;
             }
         } else if (isMe) {
-            actions = '<span style="color:var(--muted,#707070);font-size:13px">Вы не можете изменить свой профиль через админку</span>';
+            actions = '<span style="color:var(--muted,#707070);font-size:13px">Вы не можете изменить свой профиль через панель управления</span>';
         } else {
             actions = '<span style="color:var(--muted,#707070);font-size:13px">Super Admin защищён от изменений</span>';
         }
@@ -215,7 +215,7 @@ const Admin = {
                     <tr><td><strong>Фамилия</strong></td><td>${esc(u.last_name || '—')}</td></tr>
                     <tr><td><strong>Роль</strong></td><td>${esc(u.role)}</td></tr>
                     <tr><td><strong>Статус</strong></td><td>${u.is_active ? 'Активен' : 'Заблокирован'}</td></tr>
-                    <tr><td><strong>Оплата</strong></td><td>${u.billing_exempt ? '<span style="color:var(--success,#27ae60);font-weight:600">Не требуется (компед)</span>' : 'По тарифу'}</td></tr>
+                    <tr><td><strong>Оплата</strong></td><td>${u.billing_exempt ? '<span style="color:var(--success,#27ae60);font-weight:600">Не требуется (без оплаты)</span>' : 'По тарифу'}</td></tr>
                     <tr><td><strong>Создан</strong></td><td>${esc(u.created_at || '—')}</td></tr>
                 </table>
                 </div>
@@ -255,7 +255,7 @@ const Admin = {
         }
     },
 
-    // Компед-режим: пользователь пользуется приложением бесплатно по своему тарифу
+    // Режим без оплаты (billing-exempt): пользователь пользуется приложением бесплатно по своему тарифу
     // (лимиты/наборы/ПДн-замок остаются). Снятие флага — при следующем входе
     // владельца создастся счёт (триал, если не использован).
     async toggleBillingExempt(id, enable) {
@@ -956,7 +956,7 @@ const Admin = {
     },
 
     // Флаг GATE: кнопка «Восстановить» скрыта, пока restore-скрипт не пройдёт
-    // 9 сценариев GATE на throwaway-среде (план 1792935551187-eager-canyon).
+    // 9 сценариев проверки оплаты на одноразовой среде (план 1792935551187-eager-canyon).
     // GATE пройден 2026-10-30 — см. план 1793355392246-quick-cactus, §GATE evidence.
     RESTORE_UI_ENABLED: true,
 

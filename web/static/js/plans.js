@@ -426,7 +426,7 @@ const Plans = {
             </div>` : `<p><strong>Текущий тариф:</strong> ${esc(plan.name)} — безлимит.</p>`}
             <p><strong>ИИ-ключи:</strong> ${keysUsed === null ? '—' : keysUsed + ' из ' + this.fmtKeys(plan.max_ai_keys)}${plan.pdn_lock ? ' · 🔒 Защита ПДн включена тарифом' : ''}</p>
             ${next ? `<div class="alert alert--info">С ${esc(String(next.applies_at || d.billing && d.billing.until || '').slice(0, 10))} вступит тариф «${esc(next.name)}».</div>` : ''}
-            ${confURL ? `<div class="alert alert--warning">Счёт ожидает подтверждения — <a href="${esc(confURL)}" target="_blank" rel="noopener">перейдите к оплате в админке InSales</a>.</div>` : ''}
+            ${confURL ? `<div class="alert alert--warning">Счёт ожидает подтверждения — <a href="${esc(confURL)}" target="_blank" rel="noopener">перейдите к оплате в личном кабинете InSales</a>.</div>` : ''}
             <div class="form-group">
                 <label>Сменить тариф (цена — со следующего платежа, лимиты/функции — вместе с ней)</label>
                 <select id="plan-select" style="width:100%">${options}</select>

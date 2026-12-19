@@ -83,7 +83,7 @@ INSALES_SECRET_KEY=
 # Режим доступа (true = только чтение)
 MCP_READ_ONLY=true
 
-# Публичная регистрация (false = пользователей создаёт только админ)
+# Публичная регистрация (false = пользователей создаёт только администратор)
 # Отдельный сервис + самообслуживание пользователей → true
 REGISTRATION_ENABLED=false
 
@@ -128,7 +128,7 @@ curl http://localhost:8080/health
 | `get_seo` | Просмотр SEO-полей | `resource_type` (product/page/article/blog/collection), `resource_id`, `blog_id?` (для article) |
 | `update_seo` | Правка SEO-полей | те же + `html_title`, `meta_keywords`, `meta_description`, `seo_description` (только collection), `clear_fields` |
 
-Оба инструмента входят в core surface. **SEO главной страницы через API не настраивается** — он живёт в настройках админки/темы InSales. Учтите: не все темы рендерят `meta_keywords` (например, ShopBerry) — запись проверяйте через `get_seo`.
+Оба инструмента входят в core surface. **SEO главной страницы через API не настраивается** — он живёт в настройках панели управления/темы InSales. Учтите: не все темы рендерят `meta_keywords` (например, ShopBerry) — запись проверяйте через `get_seo`.
 
 ### Discovery
 
@@ -377,7 +377,7 @@ curl http://localhost:8080/health
 ### Регистрация
 
 Публичная регистрация управляется переменной `REGISTRATION_ENABLED` в `.env`:
-- `false` (рекомендуется для общего сервера) — `/api/register` возвращает 403, пользователей создаёт только админ из админки
+- `false` (рекомендуется для общего сервера) — `/api/register` возвращает 403, пользователей создаёт только администратор из панели управления
 - `true` — регистрация открыта
 
 **Если ставите mcp-is как отдельный сервис** (свой инстанс для своей команды/сайта) и хотите, чтобы новые пользователи сами регистрировались на сайте — установите `REGISTRATION_ENABLED=true` в `.env` до запуска.
@@ -546,7 +546,7 @@ curl -X POST http://localhost:8080/mcp \
 
 ## SMTP (отправка писем)
 
-Настройка в `.env` или в админке **Почта** (`/admin/email`, admin/super_admin) — без рестарта:
+Настройка в `.env` или в панели управления **Почта** (`/admin/email`, admin/super_admin) — без рестарта:
 
 ```env
 SMTP_HOST=smtp.mail.ru
@@ -777,7 +777,7 @@ docker compose up -d
 curl -k https://YOUR_DOMAIN/health
 ```
 
-### Автоматический деплой (deploy.sh)
+### Автоматическое развёртывание (deploy.sh)
 
 Скрипт `scripts/deploy.sh` автоматизирует все операции:
 
@@ -800,7 +800,7 @@ curl -k https://YOUR_DOMAIN/health
 
 ### Автоматические бэкапы
 
-Бэкапы настраиваются через админку (`/admin/backup`) или `.env`:
+Бэкапы настраиваются через панель управления (`/admin/backup`) или `.env`:
 
 | Параметр | Описание | По умолчанию |
 |----------|----------|--------------|
@@ -813,7 +813,7 @@ curl -k https://YOUR_DOMAIN/health
 
 CI на push в main: lint + lint-infra (gixy/hadolint/trivy/eslint/stylelint/html-validate) → test → integration → lhci (Lighthouse CI, бюджеты perf/a11y/SEO) → сборка Docker-образов (app и nginx) и push в `ghcr.io`.
 
-**Деплой — только вручную** (локальная сборка → `ghcr.io` → VDS), см. `.mimocode/skills/mcp-is-deploy/SKILL.md`. Автодеплой удалён: **GitHub не хранит SSH-доступ к серверу** (Secrets `SERVER_HOST` / `SERVER_USER` / `SSH_KEY` не используются и не должны добавляться).
+**Развёртывание — только вручную** (локальная сборка → `ghcr.io` → VDS), см. `.mimocode/skills/mcp-is-deploy/SKILL.md`. Автоматическое развёртывание удалено: **GitHub не хранит SSH-доступ к серверу** (Secrets `SERVER_HOST` / `SERVER_USER` / `SSH_KEY` не используются и не должны добавляться).
 
 ### Безопасность
 
@@ -856,7 +856,7 @@ make build          # Собрать бинарник
 make run            # Запустить локально
 make test           # Запустить тесты
 make test-integration  # storage+mcp тесты (нужен TEST_DB_URL на dev Postgres)
-make restore-drill  # учение backup→verify→restore в throwaway-контейнере (не трогает dev/prod БД)
+make restore-drill  # учение backup→verify→restore в одноразовом контейнере (не трогает рабочую и тестовую базы данных)
 make lint           # golangci-lint + govulncheck (обязательно перед коммитом)
 make lint-nginx     # entrypoint tests + nginx -t + gixy (при изменении web/nginx)
 make lint-docker    # hadolint + trivy + docker compose config
