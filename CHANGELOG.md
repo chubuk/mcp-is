@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.2.9] — 2026-12-19 — публичный markdown по alternate-ссылкам (pagetree v0.5.10)
+
+### Исправлено
+
+- PageTree v0.5.10: `.md`-адреса страниц и новостей открываются публично —
+  `GET /pages/<path>.md` и `GET /news/<path>.md` отдают сырой markdown
+  (`text/markdown; charset=utf-8`, `Cache-Control: max-age=60`, draft → 404).
+  Это цель `<link rel="alternate" type="text/markdown">`, которая раньше вела
+  на 404.
+- Alternate-ссылка главной теперь ведёт на `/pages/index.md` (было битое `/.md`);
+  у листингов разделов и служебных страниц alternate-ссылка не выводится.
+
+### Изменено
+
+- Зависимость: `github.com/chubuk/pagetree` v0.5.9 → **v0.5.10**
+  (MCP-сервер модуля отдаёт `serverInfo.version = 0.5.10`).
+
 ## [1.2.8] — 2026-12-19 — SEO-редактор и агентский инструментарий (pagetree v0.5.9)
 
 ### Добавлено

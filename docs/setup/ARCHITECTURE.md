@@ -98,8 +98,8 @@
 - **CASCADE deletes** — каскадное удаление данных
 - **PageTree**: контент `content/` (`pages/*.md`+`*.json`, `news/…`, `media/`, `theme/`, `section.json`); служебный `DataDir` — `keys.json`, override-файлы `robots.txt`/`llms.txt` (allowlist имён)
 
-### 6. PageTree (встраиваемый модуль `github.com/chubuk/pagetree v0.5.9`)
-- **Публичный сайт**: страницы/новости/медиа/меню/тема, `sitemap.xml`, `robots.txt` (дефолт или override), `llms.txt` (генерация или override); кеш контента/меню 15 с, SEO-кеш llms 1 ч с инвалидацией при записи.
+### 6. PageTree (встраиваемый модуль `github.com/chubuk/pagetree v0.5.10`)
+- **Публичный сайт**: страницы/новости/медиа/меню/тема, `sitemap.xml`, `robots.txt` (дефолт или override), `llms.txt` (генерация или override); кеш контента/меню 15 с, SEO-кеш llms 1 ч с инвалидацией при записи. Alternate-ссылки `<link rel="alternate" type="text/markdown">` ведут на публичный сырой markdown: `/pages/<path>.md`, `/news/<path>.md` (`text/markdown; charset=utf-8`, draft → 404), главная — `/pages/index.md`.
 - **Admin**: страницы/новости/медиа/секции — `/api/admin/content/`; ключи ptk — `/api/admin/content/keys/`; тема — `/api/admin/theme/` (super_admin); SEO-файлы — `/api/admin/content/seo/` (super_admin, allowlist `{robots.txt, llms.txt}`, тело до 1 МБ → 413).
 - **Agent REST** (`/api/agent/v1/`): pages/news (unified read без расширения → `{path,url,markdown,meta}`; сырьё с `.md`/`.json`), `DELETE ?path=` или по сегменту, media-parity (`GET /media?path=`, `DELETE /media`), секции `GET/PUT /section/{path}` (ресурс по префиксу), SEO `/seo/{name}`.
 - **Agent MCP** (`/api/agent/mcp`): 18 инструментов (страницы/новости/медиа/меню/секции/SEO); `get_section`/`save_section` — динамический ресурс по префиксу `path`.
@@ -174,7 +174,7 @@ Tool filtering (tools/list возвращает только read-команды
 
 ```bash
 # Установка
-sudo dpkg -i mcp-is_1.2.8_amd64.deb
+sudo dpkg -i mcp-is_1.2.9_amd64.deb
 sudo nano /etc/mcp-is/.env
 sudo systemctl start mcp-is
 ```
