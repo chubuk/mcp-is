@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.2.8] — 2026-12-19 — SEO-редактор и агентский инструментарий (pagetree v0.5.9)
+
+### Добавлено
+
+- PageTree v0.5.8–v0.5.9: UI-редактор SEO-файлов `/content/admin/seo.html`
+  (robots.txt, llms.txt — override в DataDir, бейджи источника, Сохранить/Сбросить)
+  и Admin SEO API `/api/admin/content/seo/` (super_admin, тело до 1 МБ);
+  в шапке mcp-is — ссылка «SEO-файлы».
+- Agent API и MCP pagetree: SEO-файлы (`/api/agent/v1/seo/{name}`, тулзы
+  `get_seo_file`/`save_seo_file`/`reset_seo_file`, новая область политики `seo`),
+  секции (`GET/PUT /section/{path}`, `get_section`/`save_section`), media-parity
+  (`GET /media?path=`, `DELETE /media`), unified read страницы без расширения
+  (`{path, url, markdown, meta}`), 18 MCP-инструментов (было 13).
+- Ключи ptk: 4-я область `seo` в редакторе ключей; старые ключи без `seo`
+  остаются валидными (fail-closed к SEO-файлам).
+
+### Изменено
+
+- DeletePage/RenamePage: обязательный суффикс `.md` + честные ошибки удаления
+  (молчаливые `ok:true` при живых файлах устранены, идемпотентность сохранена).
+- Лимит загрузок медиа: 20/мин burst 20 (было 2/мин burst 2); лимит размера
+  файла 20 МБ не меняется.
+- JSON-роуты Agent API: тело до 2 МБ, переполнение → явный `413`.
+- Тулчейн сборки: Go 1.27.5 (закрыты CVE stdlib; Dockerfile — golang:1.27.5-alpine).
+
+### Исправлено
+
+- nginx: `location ^~ /api/` — regex-локейшены статики больше не перехватывают
+  API-пути с расширением (напр. `DELETE /api/agent/v1/media/media/foo.png` → 200
+  вместо 405).
+
 ## [1.2.7] — 2026-12-18 — наблюдаемость триального периода (live-форензика InSales)
 
 ### Изменено
