@@ -169,7 +169,7 @@ func builtinTemplates() []Template {
 			Subject:      "SMTP Test — MCP IS",
 			HTMLBody:     html("test.html"),
 			TextBody:     txt("test.txt"),
-			Description:  "Проверка SMTP из админки",
+			Description:  "Проверка SMTP из панели управления",
 			RequiredVars: []string{"Name"},
 		},
 	}
