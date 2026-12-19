@@ -309,6 +309,8 @@ func main() {
 		// Theme: static assets public; editing super_admin ONLY (templates = trusted HTML)
 		mux.Handle("GET /theme/assets/", ptEngine.ThemeHandler())
 		mux.Handle("/api/admin/theme/", jwtMW(superAdminMW(http.StripPrefix("/api/admin/theme", ptEngine.ThemeAPI()))))
+		// SEO files (robots.txt/llms.txt): pagetree SeoAPI, super_admin ONLY (site-level)
+		mux.Handle("/api/admin/content/seo/", jwtMW(superAdminMW(http.StripPrefix("/api/admin/content/seo", ptEngine.SeoAPI()))))
 		// Agent API — Bearer ptk_* (module-owned auth); StripPrefix как у contentAPI,
 		// иначе inner mux («голые» /pages, /menu) не матчится → 404.
 		mux.Handle("/api/agent/v1/", http.StripPrefix("/api/agent/v1", ptEngine.AgentAPI()))
