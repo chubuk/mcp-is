@@ -8,6 +8,8 @@ MCP-сервер (Model Context Protocol) для интеграции AI-аге�
 
 Сервер предоставляет AI-агентам (Claude Desktop, Cursor и другим MCP-клиентам) набор инструментов для управления магазином InSales через REST API. Поддерживает чтение и запись данных с настраиваемым режимом доступа.
 
+Помимо MCP-сервера InSales, в сервер встроен контент-движок сайта **PageTree** (`github.com/chubuk/pagetree v0.5.9`): страницы и новости (`*.md` + sidecar `*.json`), медиа, меню, тема, SEO-файлы (`robots.txt`, `llms.txt`, `sitemap.xml`) и агентский доступ к ним — REST `/api/agent/v1/` и MCP `/api/agent/mcp` (18 инструментов, Bearer `ptk_*`). Карта документации — `docs/mcp-is.md`.
+
 ## Архитектура
 
 ```
@@ -34,7 +36,7 @@ scripts/
 
 ## Технологии
 
-- **Язык**: Go 1.26
+- **Язык**: Go 1.27.5 (toolchain в `go.mod`; Docker-образ — `golang:1.27.5-alpine`)
 - **БД**: PostgreSQL 16
 - **Контейнеризация**: Docker (multi-stage сборка, статическая компиляция)
 - **Протокол**: MCP 2026-07-28 (`server/discover`, stateless) + legacy 2025-11-25 (через [mcp-go SDK](https://github.com/mark3labs/mcp-go) v1.7.0)
@@ -504,6 +506,10 @@ curl -X POST http://localhost:8080/mcp \
 | ПДн | `/admin/pdn` | admin, super_admin |
 | Бэкапы | `/admin/backup` | admin, super_admin |
 | Почта | `/admin/email` | admin, super_admin |
+| Страницы (PageTree) | `/content/admin/` | admin, super_admin |
+| Ключи и доступы (PageTree) | `/content/admin/keys.html` | admin, super_admin |
+| Дизайн (PageTree) | `/content/admin/theme.html` | super_admin (серверный 403 для admin) |
+| SEO-файлы (PageTree) | `/content/admin/seo.html` | super_admin (серверный 403 для admin) |
 
 ### Настройки сервера
 
@@ -873,9 +879,10 @@ make deb            # Собрать .deb пакет
 ### Архитектура
 
 ```
-Браузер → nginx (HTTPS) → статика (HTML/CSS/JS)
-                        → /api/* → Go API (REST)
-                        → /mcp   → Go API (MCP)
+Браузер → nginx (HTTPS) → статика (HTML/CSS/JS, shell SPA — bind-mount web/static)
+                        → /api/* → Go API (REST: mcp-is + PageTree Admin/Agent API)
+                        → /mcp   → Go API (MCP InSales)
+                        → /api/agent/mcp → Go API (MCP PageTree)
 ```
 
 ### Страницы
@@ -895,6 +902,10 @@ make deb            # Собрать .deb пакет
 | ПДн | `/admin/pdn` | Защита персональных данных | admin, super_admin |
 | Бэкапы | `/admin/backup` | Резервные копии | admin, super_admin |
 | Почта | `/admin/email` | SMTP, шаблоны писем, тест | admin, super_admin |
+| Страницы | `/content/admin/` | Редактор страниц и новостей PageTree | admin, super_admin |
+| Ключи и доступы | `/content/admin/keys.html` | Ключи агентов `ptk_*` (pages/news/media/seo), конфиги MCP-клиентов | admin, super_admin |
+| Дизайн | `/content/admin/theme.html` | Редактор темы PageTree (только super_admin) | super_admin |
+| SEO-файлы | `/content/admin/seo.html` | Редактор `robots.txt` и `llms.txt` (override в DataDir, только super_admin) | super_admin |
 
 ### Технологии
 

@@ -18,18 +18,26 @@
 
 ### Изменено
 
+- Зависимость: `github.com/chubuk/pagetree` v0.5.8 → **v0.5.9** (MCP-сервер
+  модуля отдаёт `serverInfo.version = 0.5.9`; в mcp-is — только обвязка:
+  go.mod, маунт SeoAPI, nav-ссылка).
 - DeletePage/RenamePage: обязательный суффикс `.md` + честные ошибки удаления
   (молчаливые `ok:true` при живых файлах устранены, идемпотентность сохранена).
 - Лимит загрузок медиа: 20/мин burst 20 (было 2/мин burst 2); лимит размера
   файла 20 МБ не меняется.
 - JSON-роуты Agent API: тело до 2 МБ, переполнение → явный `413`.
 - Тулчейн сборки: Go 1.27.5 (закрыты CVE stdlib; Dockerfile — golang:1.27.5-alpine).
+- Документация: README, `docs/mcp-is.md`, `docs/setup/API.md`,
+  `docs/setup/ARCHITECTURE.md` — PageTree Admin/Agent API, MCP-тулзы, лимиты,
+  версия тулчейна.
 
 ### Исправлено
 
 - nginx: `location ^~ /api/` — regex-локейшены статики больше не перехватывают
   API-пути с расширением (напр. `DELETE /api/agent/v1/media/media/foo.png` → 200
   вместо 405).
+- Agent REST: `DELETE /pages?path=…` и `/news?path=…` без завершающего слэша
+  больше не отдают `307` (pagetree v0.5.9, маршруты `DELETE /pages` и `/news`).
 
 ## [1.2.7] — 2026-12-18 — наблюдаемость триального периода (live-форензика InSales)
 

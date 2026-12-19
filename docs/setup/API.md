@@ -917,6 +917,48 @@ monthly_limit/переполоса, `allowed_tools`, ПДн-замок и лим
 
 ---
 
+## Контент-движок PageTree (Admin/Agent API и MCP)
+
+Встроенный модуль `github.com/chubuk/pagetree v0.5.9` (подробные контракты — в его `docs/api-pagetree.md` и `docs/mcp-pagetree.md`, ссылки на сайте: `/pages/docs/api-pagetree`, `/pages/docs/mcp-pagetree`).
+
+### Admin API (JWT)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/api/admin/content/list?root=pages\|news` | admin+ | Дерево контента |
+| GET | `/api/admin/content/file?path=` | admin+ | Файл `.md`/`.json` |
+| PUT | `/api/admin/content/page` | admin+ | Сохранить страницу `{path, md, json}` |
+| PUT | `/api/admin/content/section` | admin+ | Сохранить `section.json` `{path, json}` |
+| POST | `/api/admin/content/upload` | admin+ | Загрузка медиа (multipart `file`, `dir`, до 20 МБ) |
+| POST | `/api/admin/content/rename` | admin+ | Переименовать тройку (только `.md`) |
+| DELETE | `/api/admin/content/page?path=` | admin+ | Удалить тройку (только `.md`; честная ошибка, если файл не удалился) |
+| GET/DELETE | `/api/admin/content/media?path=` | admin+ | Список/удаление медиа |
+| GET/PUT/DELETE | `/api/admin/content/keys/…` | admin+ | Ключи агентов `ptk_*` (scope `pages`/`news`/`media`/`seo`, `paths`; raw один раз) |
+| GET/PUT/DELETE | `/api/admin/content/seo/{name}` | **super_admin** | SEO-файлы `robots.txt`/`llms.txt` (allowlist; PUT до 1 МБ → `413`) |
+| GET/PUT/POST | `/api/admin/theme/…` | **super_admin** | Файлы темы |
+
+### Agent API (`/api/agent/v1/`, Bearer `ptk_*`)
+
+| Метод | Путь | Scope | Описание |
+|---|---|---|---|
+| GET | `/pages`, `/pages/{path}` | pages:r | Дерево; файл `.md`/`.json` или unified read без расширения → `{path, url, markdown, meta}` |
+| PUT | `/pages/{path}` | pages:w | Сохранить страницу (JSON до 2 МБ → `413`) |
+| DELETE | `/pages/{path}` или `/pages?path=` | pages:w | Удалить тройку (только `.md`) |
+| GET/PUT/DELETE | `/news…` | news:r / news:w | То же для новостей |
+| GET/PUT | `/section/{path}` | pages/news (по префиксу пути) | `section.json` каталога |
+| GET/DELETE | `/media?path=` / `/media/{path}` | media:r / media:w | Media parity |
+| POST | `/upload` | media:w | Загрузка файла (multipart, до 20 МБ; rate 20/min, burst 20) |
+| GET/PUT/DELETE | `/seo`, `/seo/{name}` | seo:r / seo:w | `robots.txt`/`llms.txt`: чтение `{content, source}`, override, сброс |
+| GET | `/menu` | pages:r | Меню сайта |
+
+Пустое значение scope ≡ `none`; старые ключи без `seo` валидны и к SEO-файлам не допускаются (fail-closed). Лимиты: 10 req/s на ключ (burst 30), JSON-тело — 2 МБ, переполнение → `413`.
+
+### MCP PageTree (`/api/agent/mcp`, Bearer `ptk_*`)
+
+JSON-RPC 2.0 Streamable HTTP, 18 инструментов: `list_pages`, `get_page`, `save_page`, `delete_page`, `rename_page`, `list_news`, `get_news`, `save_news`, `delete_news`, `list_media`, `upload_media`, `delete_media`, `get_menu`, `get_section`, `save_section`, `get_seo_file`, `save_seo_file`, `reset_seo_file`. Тело до 32 МБ (base64), раскодированный файл до 20 МБ.
+
+---
+
 ## MCP (Model Context Protocol)
 
 ### Транспорт

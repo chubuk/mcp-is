@@ -13,8 +13,10 @@
 │                    nginx (порт 443)                         │
 │  • SSL/TLS (Let's Encrypt или self-signed)                  │
 │  • Reverse proxy: /api/*, /mcp, /pages, /news, /theme → Go │
+│  • location ^~ /api/ — regex статики (.png/.js/…) не режет  │
+│    API-пути с расширением (agent media DELETE и т.п.)      │
 │  • / → Go (главная = content/pages/index.md); 404 в app → SPA│
-│  • /* → static (SPA); prefix-локации бьют .css-regex         │
+│  • /* → static (SPA, bind-mount ./web/static); prefix-локации бьют .css-regex│
 │  • 502/504 → статические errors/{502,504}.html из образа    │
 │  • Rate limiting, security headers                          │
 └────────────────────────┬────────────────────────────────────┘
@@ -62,13 +64,15 @@
 - **Streamable HTTP** (mcp-go SDK v1.7.0) — MCP 2026-07-28 (`server/discover`, stateless) + legacy `initialize` (2025-11-25)
 - **SSE** — для legacy клиентов
 - **OAuth 2.0 Protected Resource Metadata** — `/.well-known/oauth-protected-resource` (RFC 9728); аутентификация по API-ключу
+- **PageTree**: публичные `/`, `/pages/*`, `/news/*`, `/media/*`, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, `/theme/assets/*`, `/api/content/menu`; Agent API `/api/agent/v1/` (REST) и `/api/agent/mcp` (MCP, Streamable HTTP) — Bearer `ptk_*`; Admin UI `/content/admin/*` (`seo.html`, `keys.html`, `theme.html`)
 - **CORS** — разрешённые кросс-доменные запросы
 
 ### 2. Auth Layer
 - **JWT** — для веб-интерфейса (срок 24 часа)
 - **API Keys** — для MCP-клиентов (SHA-256 хэши)
-- **Rate Limiting** — per-IP: 10/сек API, 5/мин login, 3/мин reset; per-API-ключ: 300/мин MCP (nginx)
-- **Role-based access** — super_admin, admin, user
+- **PageTree ptk-ключи** — отдельный store `DataDir/keys.json` (SHA-256, опц. AES-256-GCM), политика: scope `pages`/`news`/`media`/`seo` × `r`/`rw`/`w`/`none` + path-скоуп `paths`; пусто ≡ `none`, старые ключи без `seo` валидны и к SEO-файлам не допускаются (fail-closed)
+- **Rate Limiting** — per-IP: 10/сек API, 5/мин login, 3/мин reset; per-API-ключ: 300/мин MCP (nginx); PageTree ptk: 10 req/s (burst 30), загрузки 20/min (burst 20)
+- **Role-based access** — super_admin, admin, user; Admin Content/Keys API — admin+, Theme API и Admin SEO API (`/api/admin/content/seo/`) — только super_admin
 
 ### 3. MCP Server (mcp-go SDK)
 - **282 инструмента** для работы с InSales (121 read / 108 write / 53 delete)
@@ -92,6 +96,14 @@
 - **PostgreSQL 16** — пользователи, магазины, ключи, настройки
 - **AES-GCM** — шифрование паролей InSales
 - **CASCADE deletes** — каскадное удаление данных
+- **PageTree**: контент `content/` (`pages/*.md`+`*.json`, `news/…`, `media/`, `theme/`, `section.json`); служебный `DataDir` — `keys.json`, override-файлы `robots.txt`/`llms.txt` (allowlist имён)
+
+### 6. PageTree (встраиваемый модуль `github.com/chubuk/pagetree v0.5.9`)
+- **Публичный сайт**: страницы/новости/медиа/меню/тема, `sitemap.xml`, `robots.txt` (дефолт или override), `llms.txt` (генерация или override); кеш контента/меню 15 с, SEO-кеш llms 1 ч с инвалидацией при записи.
+- **Admin**: страницы/новости/медиа/секции — `/api/admin/content/`; ключи ptk — `/api/admin/content/keys/`; тема — `/api/admin/theme/` (super_admin); SEO-файлы — `/api/admin/content/seo/` (super_admin, allowlist `{robots.txt, llms.txt}`, тело до 1 МБ → 413).
+- **Agent REST** (`/api/agent/v1/`): pages/news (unified read без расширения → `{path,url,markdown,meta}`; сырьё с `.md`/`.json`), `DELETE ?path=` или по сегменту, media-parity (`GET /media?path=`, `DELETE /media`), секции `GET/PUT /section/{path}` (ресурс по префиксу), SEO `/seo/{name}`.
+- **Agent MCP** (`/api/agent/mcp`): 18 инструментов (страницы/новости/медиа/меню/секции/SEO); `get_section`/`save_section` — динамический ресурс по префиксу `path`.
+- **Лимиты и защита**: JSON-тело Agent REST — 2 МБ (`413` через `*http.MaxBytesError`), `/upload` — 20 МБ, MCP-тело — 32 МБ; `DeletePage`/`RenamePage` только `.md` с честными ошибками удаления (идемпотентность отсутствующих сохранена).
 
 ## Потоки данных
 
@@ -126,7 +138,8 @@ Web UI → HTTP POST /api/shops → Shop Handler → AES encrypt → PostgreSQL
 | Пароли InSales | AES-GCM (ENCRYPTION_KEY) |
 | AI-ключи | SHA-256 хэши (сами ключи не хранятся) |
 | JWT | HMAC-SHA256 (срок 24 часа) |
-| Rate limiting | nginx: MCP per-API-ключ 300/мин (burst 60, замедление до 200, 429), щит 100/с на IP; login/API — in-memory sliding window |
+| Rate limiting | nginx: MCP per-API-ключ 300/мин (burst 60, замедление до 200, 429), щит 100/с на IP; login/API — in-memory sliding window; PageTree: 10 req/s (burst 30), загрузки 20/min (burst 20) |
+| Body caps | Agent REST JSON — 2 МБ, Admin SEO API — 1 МБ, `/upload` — 20 МБ, MCP — 32 МБ; переполнение JSON → `413` |
 | CORS | Разрешённые origins |
 | CSP | `default-src 'self'; script-src 'self' 'sha256-…' (иконки vditor); script-src-attr 'unsafe-inline'; object-src 'none'; frame-src 'self'` — инлайн-`<script>` запрещён (исключение по хешу: SVG-иконки, которые вендорский vditor вставляет в рантайме; хеш = sha256 `assets/vditor/dist/js/icons/ant.js` в модуле pagetree, пересчёт при обновлении вендора), блокирует `<object>`/кросс-доменные `<iframe>` (XSS-вектор), разрешает same-origin превью темы в редакторе дизайна; `X-Frame-Options: SAMEORIGIN` защищает от clickjacking |
 | DNS rebinding | Автоматическая защита (mcp-go) |
@@ -149,9 +162,13 @@ Tool filtering (tools/list возвращает только read-команды
 
 | Сервис | Описание | Порты |
 |--------|----------|-------|
-| app | Go API + MCP Server | 8080 (internal) |
+| app | Go API + MCP Server (+ встроенный PageTree) | 8080 (internal) |
 | db | PostgreSQL 16 | 5432 |
 | nginx | Reverse proxy + SSL | 80/443 |
+
+При деплое учесть:
+- **SPA-шапка/статика — bind-mount** `./web/static:/usr/share/nginx/html:ro`: правки `web/static/*` (nav-ссылки, версия в футере) не приезжают с app-образом — синхронизировать `web/static/` на сервере.
+- **Правка `web/nginx/nginx.conf` требует пересборки nginx-образа** (`docker build web/nginx` → push/`save|load` → `compose up -d nginx`); app-образ его не обновляет.
 
 ### На VPS
 
